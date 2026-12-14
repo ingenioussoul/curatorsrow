@@ -1,0 +1,20 @@
+# Curators Row
+
+Invite-only home furnishings. Curators keep **channels** (Are.na-style collections of pieces). Buyers browse publicly and **follow by email**; nobody has a password.
+
+- Stack: Express 5, Better Auth (magic link, sign-up disabled), Drizzle + Neon Postgres, Resend, Stripe (not wired yet).
+- Deploy: push to GitHub, Railway auto-deploys. No `railway up`.
+
+## Run
+    cp .env.example .env   # fill in DATABASE_URL etc.
+    npm run db:migrate
+    npm run dev
+
+## Flow
+- `POST /api/invites` (admin only, `ADMIN_EMAILS`) creates a curator and emails a magic link. Sessions last ~180 days.
+- `POST /api/channels`, `POST /api/channels/:id/pieces` (curator session).
+- `GET /c/:slug` public channel page. `POST /follow` then `/follow/confirm?token=` for email follow.
+- Without `RESEND_API_KEY`, emails print to the server log.
+
+## Not built yet
+Stripe checkout, image upload (pieces take an image URL), new-piece notification emails, curator dashboard UI, the invite agent.
