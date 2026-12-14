@@ -10,7 +10,7 @@ import { channels, followers, pieces, user } from "./db/schema.js";
 import { sendMail } from "./mail.js";
 import { esc, money, page } from "./views.js";
 
-const BASE_URL = process.env.BASE_URL ?? "http://localhost:3000";
+import { BASE_URL } from "./config.js";
 const ADMINS = (process.env.ADMIN_EMAILS ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
 
 const app = express();
