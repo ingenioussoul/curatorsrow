@@ -456,17 +456,38 @@ app.get("/admin", async (req, res) => {
     channels: sql<number>`(select count(*)::int from ${channels} where ${channels.curatorId} = ${user.id})`,
   }).from(user).leftJoin(session, eq(session.userId, user.id)).where(sql`${user.email} not like ${"%@" + SAMPLE_DOMAIN}`).groupBy(user.id).orderBy(desc(user.createdAt));
 
+  const real = sql`${user.email} not like ${"%@" + SAMPLE_DOMAIN}`;
+  const [tot] = await db.select({
+    curators: sql<number>`(select count(*)::int from ${user} where ${real})`,
+    channels: sql<number>`(select count(*)::int from ${channels} c join ${user} u on u.id = c.curator_id where u.email not like ${"%@" + SAMPLE_DOMAIN})`,
+    pieces: sql<number>`(select count(*)::int from ${pieces} p join ${channels} c on c.id = p.channel_id join ${user} u on u.id = c.curator_id where u.email not like ${"%@" + SAMPLE_DOMAIN})`,
+    followers: sql<number>`(select count(*)::int from ${followers} f join ${channels} c on c.id = f.channel_id join ${user} u on u.id = c.curator_id where f.confirmed_at is not null and u.email not like ${"%@" + SAMPLE_DOMAIN})`,
+  }).from(sql`(select 1) as one`);
+  const stat = (n: number, label: string) => `<div><b>${n}</b><span>${label}</span></div>`;
+  const stats = `<div class="stats">${stat(tot.curators, "curators")}${stat(tot.channels, "channels")}${stat(tot.pieces, "pieces")}${stat(tot.followers, "followers")}</div>`;
+
+  const chRows = await db.select({
+    id: channels.id, slug: channels.slug, title: channels.title, curatorId: channels.curatorId,
+    n: sql<number>`(select count(*)::int from pieces pp where pp.channel_id = channels.id)`,
+    cover: sql<string | null>`(select pp.image_url from pieces pp where pp.channel_id = channels.id order by pp.created_at desc limit 1)`,
+  }).from(channels).orderBy(desc(channels.createdAt));
+
   const fmt = (d: Date | null) => (d ? new Date(d).toISOString().slice(0, 10) : "—");
-  const list = rows.map((r) => `<div class="row"><div><b>${esc(r.name)}</b><small>${esc(r.email)}</small>
-    <small>${r.lastSeen ? `last in ${fmt(r.lastSeen)}` : "invite not opened yet"} · ${r.channels} channel${r.channels === 1 ? "" : "s"}</small></div>
-    <button class="resend" data-name="${esc(r.name)}" data-email="${esc(r.email)}">${r.lastSeen ? "Send new link" : "Resend invite"}</button></div>`).join("");
+  const list = rows.map((r) => {
+    const mine = chRows.filter((c) => c.curatorId === r.id);
+    const tiles = mine.map((c) => `<a class="mini" href="/c/${esc(c.slug)}">${c.cover ? `<img src="${esc(thumbOf(c.cover))}" alt="" loading="lazy">` : `<i></i>`}<b>${esc(c.title)}</b><span>${c.n} piece${c.n === 1 ? "" : "s"}</span></a>`).join("");
+    return `<div class="cur"><div class="cur-head"><div><h2>${esc(r.name)}</h2><small>${esc(r.email)} · ${r.lastSeen ? `last in ${fmt(r.lastSeen)}` : "invite not opened yet"}</small></div>
+      <button class="resend ghost" data-name="${esc(r.name)}" data-email="${esc(r.email)}">${r.lastSeen ? "Send new link" : "Resend invite"}</button></div>
+      ${tiles ? `<div class="minis">${tiles}</div>` : `<small>No channels yet.</small>`}</div>`;
+  }).join("");
 
   res.send(page("Admin — Curators Row", `
     <header><div><h1>Admin</h1><p>Signed in as ${esc(u.email)}</p></div><nav><a href="/me">My channels</a></nav></header>
+    ${stats}
     <div class="msg"><h1>Invite a curator</h1>
       <form id="inv" class="inline"><input name="name" placeholder="Name" required><input type="email" name="email" placeholder="Email" required><button>Send invite</button></form>
       <p id="out"></p></div>
-    <div class="rows">${list || `<div class="row"><small>No curators yet.</small></div>`}</div>
+    <div class="curs">${list || `<div class="cur"><small>No curators yet.</small></div>`}</div>
     <div class="msg"><h1>Tools</h1>
       <div class="acts left"><button id="digest" class="ghost">Send follower digest now</button><button id="sampleAdd" class="ghost">Add sample data</button><button id="sampleDel" class="ghost">Remove sample data</button></div>
       <p id="tout"></p><small id="sampleInfo"></small></div>

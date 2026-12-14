@@ -31,6 +31,9 @@ form.stack{display:flex;flex-direction:column;gap:10px;max-width:440px}
 .card b{display:block;margin-top:12px;font-weight:400;font-size:17px;line-height:1.3}
 .card span{display:block;color:var(--muted);font-style:italic;font-size:15px}
 .sold img{opacity:.5}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;padding:28px 0;border-bottom:1px solid var(--line)}.stats b{display:block;font-size:34px;font-weight:400;line-height:1.1;color:var(--olive-d)}.stats span{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.curs{border-top:1px solid var(--line)}.cur{padding:24px 0;border-bottom:1px solid var(--line)}.cur-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:16px}.cur h2{font-size:22px;font-weight:400;margin:0}
+.minis{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:16px}.mini{text-decoration:none;display:block}.mini img,.mini i{display:block;width:100%;aspect-ratio:1;object-fit:contain;padding:7%;background:var(--mat)}.mini b{display:block;font-weight:400;font-size:15px;margin-top:8px;line-height:1.3}.mini span{font-size:13px;font-style:italic;color:var(--muted)}
 .msg{padding:30px 0}.msg h1{font-size:19px;margin-bottom:10px}
 .rows{border-top:1px solid var(--line)}.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .chan{border-top:1px solid var(--line);padding:6px 0 12px}
@@ -56,7 +59,7 @@ form.stack{display:flex;flex-direction:column;gap:10px;max-width:440px}
 @media(max-width:600px){.shell{padding:0 18px}.top{padding-top:20px}header{padding:20px 0 16px}header h1.line{font-size:23px}h1{font-size:23px}
 .grid{grid-template-columns:repeat(2,1fr);gap:28px 12px;padding:22px 0 48px}.card b{font-size:16px}
 form.follow{width:100%}form.follow input{width:auto}.prow .acts{flex-basis:100%;justify-content:flex-start;margin-left:78px}
-header nav{flex-basis:100%}header nav a:first-child{margin-left:0}
+header nav{flex-basis:100%}.stats{gap:12px}.stats b{font-size:28px}.stats span{font-size:11px;letter-spacing:.08em}header nav a:first-child{margin-left:0}
 .foot nav a{margin:0 16px 0 0}}`;
 
 export const page = (title: string, body: string, cls = "", head = "") =>
