@@ -10,6 +10,7 @@ import { channels, followers, pieces, session, user } from "./db/schema.js";
 import { mailDiagnostics, sendMail } from "./mail.js";
 import { setupDatabase } from "./setup.js";
 import { runDigest, startDigestScheduler } from "./digest.js";
+import { SAMPLE_DOMAIN, addSample, removeSample, sampleStatus } from "./sample.js";
 import { IMG_PATH, deletePhoto, getPhoto, savePhoto, storageCheck, storageConfig, storageReady, thumbOf } from "./storage.js";
 import { esc, money, page } from "./views.js";
 
@@ -94,7 +95,7 @@ app.get("/c/:slug", async (req, res) => {
   const items = await db.select().from(pieces).where(eq(pieces.channelId, ch.id)).orderBy(desc(pieces.createdAt));
   const cards = items.map((p) => `<div class="card ${p.status}"><img src="${esc(thumbOf(p.imageUrl))}" alt="${esc(p.title)}" loading="lazy"><b>${esc(p.title)}</b><span>${p.status === "sold" ? "Sold" : esc(money(p.priceCents))}</span></div>`).join("");
   res.send(page(`${ch.title} — Curators Row`, `
-    <header><div><h1>${esc(ch.title)}</h1><p>by ${esc(curator?.name ?? "")}</p>${ch.description ? `<p>${esc(ch.description)}</p>` : ""}</div>
+    <header><h1 class="line"><span>${esc(ch.title)}</span> <span class="soft">by ${esc(curator?.name ?? "")}</span>${ch.description ? ` <span class="soft">/ ${esc(ch.description)}</span>` : ""}</h1>
     <form class="follow" method="post" action="/follow"><input type="hidden" name="channelId" value="${esc(ch.id)}"><input type="email" name="email" placeholder="your email" required><button>Follow</button></form></header>
     <div class="grid">${cards || `<div class="card"><span>Nothing here yet.</span></div>`}</div>`));
 });
@@ -119,6 +120,24 @@ app.get("/follow/confirm", async (req, res) => {
 });
 
 
+// --- Channels: edit and delete (owner only). The public link (slug) never changes on edit. ---
+app.patch("/api/channels/:id", needCurator, async (req, res) => {
+  const b = z.object({ title: z.string().trim().min(1).max(120), description: z.string().trim().max(200).optional() }).parse(req.body);
+  const [row] = await db.update(channels).set({ title: b.title, description: b.description || null })
+    .where(and(eq(channels.id, req.params.id), eq(channels.curatorId, res.locals.user.id))).returning();
+  if (!row) return void res.status(404).json({ error: "Channel not found" });
+  res.json(row);
+});
+
+app.delete("/api/channels/:id", needCurator, async (req, res) => {
+  const [ch] = await db.select().from(channels).where(and(eq(channels.id, req.params.id), eq(channels.curatorId, res.locals.user.id)));
+  if (!ch) return void res.status(404).json({ error: "Channel not found" });
+  const imgs = await db.select({ imageUrl: pieces.imageUrl }).from(pieces).where(eq(pieces.channelId, ch.id));
+  await db.delete(channels).where(eq(channels.id, ch.id)); // pieces and followers go with it
+  for (const i of imgs) await deletePhoto(i.imageUrl);
+  res.json({ deleted: true, pieces: imgs.length });
+});
+
 // --- Curator home: API ---
 app.get("/api/me", needCurator, async (_req, res) => {
   const u = res.locals.user;
@@ -126,7 +145,8 @@ app.get("/api/me", needCurator, async (_req, res) => {
   const out = [];
   for (const c of chs) {
     const ps = await db.select().from(pieces).where(eq(pieces.channelId, c.id)).orderBy(desc(pieces.createdAt));
-    out.push({ ...c, pieces: ps });
+    const [fc] = await db.select({ n: sql<number>`count(*)::int` }).from(followers).where(and(eq(followers.channelId, c.id), sql`${followers.confirmedAt} is not null`));
+    out.push({ ...c, pieces: ps, followers: fc?.n ?? 0 });
   }
   res.json({ id: u.id, name: u.name, email: u.email, isAdmin: ADMINS.includes(u.email.toLowerCase()), storageReady, channels: out });
 });
@@ -225,6 +245,36 @@ app.get("/me", async (req, res) => {
       return h('details', {}, h('summary', {}, '+ Add a piece'), f);
     }
 
+    function chanHead(ch) {
+      const box = h('div', { class: 'chead' });
+      const show = () => {
+        box.replaceChildren(
+          h('div', {}, h('h1', { class: 'line' }, h('span', {}, ch.title), ' ', h('span', { class: 'soft' }, 'by ' + ME.name), ch.description ? h('span', { class: 'soft' }, ' / ' + ch.description) : null)),
+          h('div', { class: 'acts' },
+            h('a', { href: '/c/' + ch.slug, target: '_blank' }, 'View ↗'),
+            h('button', { class: 'ghost', onclick: edit }, 'Edit'),
+            h('button', { class: 'ghost', onclick: remove }, 'Delete')));
+      };
+      const edit = () => {
+        const out = h('p', {});
+        const t = h('input', { value: ch.title, required: '', maxlength: '120', placeholder: 'Channel title' });
+        const d = h('input', { value: ch.description || '', maxlength: '200', placeholder: 'One line about it (optional)' });
+        box.replaceChildren(h('form', { class: 'stack', onsubmit: async (e) => {
+          e.preventDefault();
+          try { await api('PATCH', '/api/channels/' + ch.id, { title: t.value, description: d.value }); render(); }
+          catch (err) { out.textContent = err.message; }
+        } }, t, d, h('div', { class: 'acts' }, h('button', {}, 'Save'), h('button', { type: 'button', class: 'ghost', onclick: show }, 'Cancel')), out));
+      };
+      const remove = async () => {
+        const n = ch.pieces.length, f = ch.followers;
+        const nl = String.fromCharCode(10);
+        const msg = 'Delete "' + ch.title + '"?' + nl + nl + 'This permanently removes ' + n + ' piece' + (n === 1 ? '' : 's') + ' and its photos' + (f ? ', and its ' + f + ' follower' + (f === 1 ? '' : 's') + ' will stop getting updates' : '') + '. This cannot be undone.';
+        if (!confirm(msg)) return;
+        try { await api('DELETE', '/api/channels/' + ch.id); render(); } catch (err) { alert(err.message); }
+      };
+      show(); return box;
+    }
+
     async function render() {
       const me = await api('GET', '/api/me'); ME = me;
       document.getElementById('nameInput').value = me.name;
@@ -232,8 +282,7 @@ app.get("/me", async (req, res) => {
       if (!me.channels.length) root.append(h('div', { class: 'msg' }, h('small', {}, 'No channels yet. Create your first one above.')));
       for (const ch of me.channels) {
         root.append(h('section', { class: 'chan' },
-          h('div', { class: 'chead' }, h('div', {}, h('h1', {}, ch.title), ch.description ? h('small', {}, ch.description) : null),
-            h('a', { href: '/c/' + ch.slug, target: '_blank' }, 'View public page ↗')),
+          chanHead(ch),
           addPieceForm(ch, render),
           ...ch.pieces.map((p) => pieceRow(p, render)),
           ch.pieces.length ? null : h('small', { class: 'empty' }, 'Nothing in this channel yet.')));
@@ -272,6 +321,9 @@ app.post("/unsubscribe", async (req, res) => {
 
 // Admin: send the digest now (useful for testing and after a long pause).
 app.post("/api/admin/digest", needAdmin, async (_req, res) => res.json(await runDigest()));
+app.get("/api/admin/sample", needAdmin, async (_req, res) => res.json(await sampleStatus()));
+app.post("/api/admin/sample", needAdmin, async (_req, res) => res.json(await addSample()));
+app.delete("/api/admin/sample", needAdmin, async (_req, res) => res.json(await removeSample()));
 
 // Health: DB reachable and migrated? Safe to expose (no data).
 app.get("/healthz", async (_req, res) => {
@@ -321,7 +373,7 @@ app.get("/admin", async (req, res) => {
     id: user.id, name: user.name, email: user.email, createdAt: user.createdAt,
     lastSeen: sql<Date | null>`max(${session.createdAt})`,
     channels: sql<number>`(select count(*)::int from ${channels} where ${channels.curatorId} = ${user.id})`,
-  }).from(user).leftJoin(session, eq(session.userId, user.id)).groupBy(user.id).orderBy(desc(user.createdAt));
+  }).from(user).leftJoin(session, eq(session.userId, user.id)).where(sql`${user.email} not like ${"%@" + SAMPLE_DOMAIN}`).groupBy(user.id).orderBy(desc(user.createdAt));
 
   const fmt = (d: Date | null) => (d ? new Date(d).toISOString().slice(0, 10) : "—");
   const list = rows.map((r) => `<div class="row"><div><b>${esc(r.name)}</b><small>${esc(r.email)}</small>
@@ -332,6 +384,7 @@ app.get("/admin", async (req, res) => {
     <header><div><h1>Curators Row · Admin</h1><p>Signed in as ${esc(u.email)}</p></div><nav><a href="/me">My channels</a></nav></header>
     <div class="msg"><h1>Invite a curator</h1>
       <p><button id="digest" class="ghost">Send today's follower digest now</button></p>
+      <p><button id="sampleAdd" class="ghost">Add sample data</button> <button id="sampleDel" class="ghost">Remove sample data</button> <small id="sampleInfo"></small></p>
       <form id="inv" class="follow"><input name="name" placeholder="name" required><input type="email" name="email" placeholder="email" required><button>Send invite</button></form>
       <p id="out"></p></div>
     <div class="rows">${list || `<div class="row"><small>No curators yet.</small></div>`}</div>
@@ -348,6 +401,20 @@ app.get("/admin", async (req, res) => {
       e.preventDefault(); const f = new FormData(e.target);
       if (await invite(f.get('name'), f.get('email'))) setTimeout(() => location.reload(), 900);
     });
+    async function sampleInfo() {
+      const j = await (await fetch('/api/admin/sample')).json();
+      document.getElementById('sampleInfo').textContent = j.curators ? 'Sample data on: ' + j.curators + ' curators, ' + j.channels + ' channels, ' + j.pieces + ' pieces' : 'No sample data';
+    }
+    sampleInfo();
+    document.getElementById('sampleAdd').addEventListener('click', async () => {
+      out.textContent = 'Adding…'; const r = await fetch('/api/admin/sample', { method: 'POST' }); const j = await r.json().catch(() => ({}));
+      out.textContent = r.ok ? (j.added ? 'Added ' + j.added + ' sample pieces. Open the home page to browse them.' : 'Sample data is already there.') : (j.error || 'Failed'); sampleInfo();
+    });
+    document.getElementById('sampleDel').addEventListener('click', async () => {
+      if (!confirm('Remove all sample curators, channels and pieces? Your real ones are not touched.')) return;
+      const r = await fetch('/api/admin/sample', { method: 'DELETE' }); const j = await r.json().catch(() => ({}));
+      out.textContent = r.ok ? 'Removed ' + j.pieces + ' sample pieces.' : (j.error || 'Failed'); sampleInfo();
+    });
     document.getElementById('digest').addEventListener('click', async () => {
       out.textContent = 'Sending…'; const r = await fetch('/api/admin/digest', { method: 'POST' }); const j = await r.json().catch(() => ({}));
       out.textContent = r.ok ? 'Digest: ' + j.pieces + ' new piece(s) in ' + j.channels + ' channel(s), ' + j.emails + ' email(s) sent' + (j.failed ? ', ' + j.failed + ' failed' : '') : (j.error || 'Failed');
@@ -356,7 +423,19 @@ app.get("/admin", async (req, res) => {
     </script>`, "narrow"));
 });
 
-app.get("/", (_req, res) => void res.send(page("Curators Row", `<header><h1>Curators Row</h1><p>Invite only.</p></header>`)));
+app.get("/", async (_req, res) => {
+  const chs = await db.select({ id: channels.id, slug: channels.slug, title: channels.title, description: channels.description, curator: user.name })
+    .from(channels).innerJoin(user, eq(user.id, channels.curatorId)).orderBy(desc(channels.createdAt)).limit(48);
+  const cards: string[] = [];
+  for (const c of chs) {
+    const ps = await db.select().from(pieces).where(eq(pieces.channelId, c.id)).orderBy(desc(pieces.createdAt));
+    if (!ps.length) continue;
+    const cover = ps.find((p) => p.status === "available") ?? ps[0];
+    cards.push(`<a class="card" href="/c/${esc(c.slug)}"><img src="${esc(thumbOf(cover.imageUrl))}" alt="" loading="lazy"><b>${esc(c.title)}</b><span>by ${esc(c.curator)} · ${ps.length} piece${ps.length === 1 ? "" : "s"}</span></a>`);
+  }
+  res.send(page("Curators Row", `<header><div><h1>Curators Row</h1><p>Invite-only home furnishings, collected into channels.</p></div><nav><a href="/signin">Curator sign-in</a></nav></header>
+    <div class="grid">${cards.join("") || `<div class="card"><span>Nothing here yet.</span></div>`}</div>`));
+});
 
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   if (err instanceof z.ZodError) return void res.status(400).json({ error: z.prettifyError(err) });
