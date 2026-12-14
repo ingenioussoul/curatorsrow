@@ -7,7 +7,7 @@ import { z } from "zod";
 import { auth } from "./auth.js";
 import { db } from "./db/index.js";
 import { channels, followers, pieces, session, user } from "./db/schema.js";
-import { sendMail } from "./mail.js";
+import { mailDiagnostics, sendMail } from "./mail.js";
 import { setupDatabase } from "./setup.js";
 import { esc, money, page } from "./views.js";
 
@@ -102,7 +102,7 @@ app.get("/follow/confirm", async (req, res) => {
 
 // Health: DB reachable and migrated? Safe to expose (no data).
 app.get("/healthz", async (_req, res) => {
-  const out: Record<string, unknown> = { app: true, db: false, migrated: false, adminRowExists: false, mail: process.env.RESEND_API_KEY ? "resend" : "log-only" };
+  const out: Record<string, unknown> = { app: true, db: false, migrated: false, adminRowExists: false };
   try {
     await db.execute(sql`select 1`); out.db = true;
     const t = await db.execute(sql`select to_regclass('public."user"') as u`);
@@ -112,6 +112,7 @@ app.get("/healthz", async (_req, res) => {
       out.adminRowExists = a.length > 0;
     }
   } catch (e) { out.error = (e as Error).message.slice(0, 120); }
+  out.mail = await mailDiagnostics();
   res.status(out.db && out.migrated ? 200 : 503).json(out);
 });
 
