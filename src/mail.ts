@@ -4,7 +4,7 @@ const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KE
 // Tolerate quotes/whitespace pasted into the env var.
 const from = (process.env.MAIL_FROM ?? "Curators Row <onboarding@resend.dev>").trim().replace(/^["']|["']$/g, "");
 
-export async function sendMail(to: string, subject: string, html: string, opts: { text?: string; headers?: Record<string, string> } = {}) {
+export async function sendMail(to: string, subject: string, html: string, opts: { text?: string; headers?: Record<string, string>; replyTo?: string } = {}) {
   if (!resend) {
     console.log(`[mail:dev] to=${to} subject=${subject}\n${html}\n`);
     return;

@@ -18,6 +18,7 @@ import { BASE_URL } from "./config.js";
 const ADMINS = (process.env.ADMIN_EMAILS ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
 
 const app = express();
+app.set("trust proxy", 1); // behind Railway: req.ip is the visitor, not the proxy
 app.all("/api/auth/*splat", toNodeHandler(auth)); // before express.json()
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
@@ -93,7 +94,7 @@ app.get("/c/:slug", async (req, res) => {
   if (!ch) return void res.status(404).send(page("Not found", `<div class="msg">No such channel.</div>`));
   const [curator] = await db.select({ name: user.name }).from(user).where(eq(user.id, ch.curatorId));
   const items = await db.select().from(pieces).where(eq(pieces.channelId, ch.id)).orderBy(desc(pieces.createdAt));
-  const cards = items.map((p) => `<div class="card ${p.status}"><img src="${esc(thumbOf(p.imageUrl))}" alt="${esc(p.title)}" loading="lazy"><b>${esc(p.title)}</b><span>${p.status === "sold" ? "Sold" : esc(money(p.priceCents))}</span></div>`).join("");
+  const cards = items.map((p) => `<a class="card ${p.status}" href="/p/${esc(p.id)}"><img src="${esc(thumbOf(p.imageUrl))}" alt="${esc(p.title)}" loading="lazy"><b>${esc(p.title)}</b><span>${p.status === "sold" ? "Sold" : esc(money(p.priceCents))}</span></a>`).join("");
   res.send(page(`${ch.title} — Curators Row`, `
     <header><h1 class="line"><span>${esc(ch.title)}</span> <span class="soft">by ${esc(curator?.name ?? "")}</span>${ch.description ? ` <span class="soft">/ ${esc(ch.description)}</span>` : ""}</h1>
     <form class="follow" method="post" action="/follow"><input type="hidden" name="channelId" value="${esc(ch.id)}"><input type="email" name="email" placeholder="your email" required><button>Follow</button></form></header>
@@ -300,7 +301,82 @@ app.get("/me", async (req, res) => {
       catch (err) { out.textContent = err.message; }
     });
     render();
-    </script>`, "narrow"));
+    </script>`));
+});
+
+// --- Piece detail (public) + "ask about this piece" ---
+const absUrl = (u: string) => (u.startsWith("/") ? BASE_URL + u : u);
+const askHits = new Map<string, number[]>();
+const tooMany = (ip: string) => { // 5 messages per visitor per hour
+  const now = Date.now(); const recent = (askHits.get(ip) ?? []).filter((t) => now - t < 3_600_000);
+  if (recent.length >= 5) { askHits.set(ip, recent); return true; }
+  recent.push(now); askHits.set(ip, recent); return false;
+};
+
+const loadPiece = async (id: string) => {
+  const [row] = await db.select({
+    id: pieces.id, title: pieces.title, description: pieces.description, priceCents: pieces.priceCents,
+    imageUrl: pieces.imageUrl, status: pieces.status,
+    channelId: channels.id, channelTitle: channels.title, channelSlug: channels.slug,
+    curatorName: user.name, curatorEmail: user.email,
+  }).from(pieces).innerJoin(channels, eq(channels.id, pieces.channelId)).innerJoin(user, eq(user.id, channels.curatorId)).where(eq(pieces.id, id));
+  return row ?? null;
+};
+
+app.get("/p/:id", async (req, res) => {
+  const p = await loadPiece(req.params.id);
+  if (!p) return void res.status(404).send(page("Not found", `<div class="msg">No such piece.</div>`));
+  const others = await db.select().from(pieces).where(eq(pieces.channelId, p.channelId)).orderBy(desc(pieces.createdAt));
+  const more = others.filter((o) => o.id !== p.id).slice(0, 4).map((o) =>
+    `<a class="card ${o.status}" href="/p/${esc(o.id)}"><img src="${esc(thumbOf(o.imageUrl))}" alt="${esc(o.title)}" loading="lazy"><b>${esc(o.title)}</b><span>${o.status === "sold" ? "Sold" : esc(money(o.priceCents))}</span></a>`).join("");
+  const price = p.status === "sold" ? `<p class="price sold">Sold</p>` : p.priceCents != null ? `<p class="price">${esc(money(p.priceCents))}</p>` : "";
+  const ask = p.status === "sold"
+    ? `<div class="ask"><h2>This piece has sold</h2><p>Follow <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a> to hear when ${esc(p.curatorName)} adds new pieces.</p></div>`
+    : `<div class="ask"><h2>Ask about this piece</h2>
+        <form id="ask" class="stack"><input type="email" name="email" placeholder="Your email" required>
+          <textarea name="message" placeholder="Hi ${esc(p.curatorName)}, I'm interested in this piece…" required maxlength="2000"></textarea>
+          <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+          <button>Send message</button></form><p id="askOut"></p></div>`;
+  const og = `<meta property="og:title" content="${esc(p.title)} · ${esc(p.channelTitle)}"><meta property="og:description" content="${esc(p.priceCents != null ? money(p.priceCents) + " · " : "")}by ${esc(p.curatorName)} on Curators Row"><meta property="og:image" content="${esc(absUrl(p.imageUrl))}"><meta property="og:type" content="website">`;
+  res.send(page(`${p.title} — ${p.channelTitle}`, `
+    <header><h1 class="line"><a href="/c/${esc(p.channelSlug)}" style="text-decoration:none">${esc(p.channelTitle)}</a> <span class="soft">by ${esc(p.curatorName)}</span></h1><nav><a href="/c/${esc(p.channelSlug)}">← Back to channel</a></nav></header>
+    <div class="detail">
+      <div class="figure"><img src="${esc(p.imageUrl)}" alt="${esc(p.title)}"></div>
+      <div class="info"><h1>${esc(p.title)}</h1>${price}
+        ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ""}
+        <p class="from">From <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a>, collected by ${esc(p.curatorName)}.</p>
+        ${ask}</div>
+    </div>
+    ${more ? `<div class="more"><h2>More from ${esc(p.channelTitle)}</h2><div class="grid">${more}</div></div>` : ""}
+    <script>
+    const CURATOR = ${JSON.stringify(p.curatorName).replace(/</g, "\\u003c")}, PIECE = ${JSON.stringify(p.id)};
+    const f = document.getElementById('ask');
+    if (f) f.addEventListener('submit', async (e) => {
+      e.preventDefault(); const out = document.getElementById('askOut'); const btn = f.querySelector('button'); btn.disabled = true; out.textContent = 'Sending…';
+      const d = Object.fromEntries(new FormData(f));
+      try {
+        const r = await fetch('/api/pieces/' + PIECE + '/inquiry', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || 'Could not send');
+        f.replaceChildren(); out.textContent = 'Sent. ' + CURATOR + ' will reply to your email.';
+      } catch (err) { out.textContent = err.message; btn.disabled = false; }
+    });
+    </script>`, "", og));
+});
+
+app.post("/api/pieces/:id/inquiry", async (req, res) => {
+  const b = z.object({ email: z.email(), message: z.string().trim().min(2).max(2000), website: z.string().optional() }).parse(req.body);
+  if (b.website) return void res.json({ sent: true }); // hidden field filled in: a bot. Pretend it worked.
+  if (tooMany(req.ip ?? "unknown")) return void res.status(429).json({ error: "Too many messages. Please try again later." });
+  const p = await loadPiece(req.params.id);
+  if (!p) return void res.status(404).json({ error: "Piece not found" });
+  if (!p.curatorEmail.endsWith("@" + SAMPLE_DOMAIN)) { // sample curators have no inbox: demo only
+    const link = `${BASE_URL}/p/${p.id}`;
+    await sendMail(p.curatorEmail, `Question about ${p.title}`,
+      `<p><b>${esc(b.email)}</b> asked about <a href="${link}">${esc(p.title)}</a> in ${esc(p.channelTitle)}:</p><blockquote style="margin:12px 0;padding-left:12px;border-left:3px solid #d6d3bb;white-space:pre-wrap">${esc(b.message)}</blockquote><p>Reply to this email to answer them directly.</p>`,
+      { replyTo: b.email, text: `${b.email} asked about "${p.title}" (${link}):\n\n${b.message}\n\nReply to this email to answer them directly.` });
+  }
+  res.json({ sent: true });
 });
 
 // --- Unsubscribe: GET shows a button (mail scanners can't unsubscribe people by prefetching);
@@ -360,7 +436,7 @@ app.get("/signin", (req, res) => {
         out.textContent = r.ok ? 'If that email is invited, a link is on its way. Check your inbox.' : 'Something went wrong on our side (' + r.status + '). The site owner has been notified in the logs.';
       } catch { out.textContent = 'Could not send. Try again.'; }
     });
-    </script>`, "narrow"));
+    </script>`));
 });
 
 app.get("/admin", async (req, res) => {
@@ -383,44 +459,48 @@ app.get("/admin", async (req, res) => {
   res.send(page("Admin — Curators Row", `
     <header><div><h1>Admin</h1><p>Signed in as ${esc(u.email)}</p></div><nav><a href="/me">My channels</a></nav></header>
     <div class="msg"><h1>Invite a curator</h1>
-      <p><button id="digest" class="ghost">Send today's follower digest now</button></p>
-      <p><button id="sampleAdd" class="ghost">Add sample data</button> <button id="sampleDel" class="ghost">Remove sample data</button> <small id="sampleInfo"></small></p>
-      <form id="inv" class="follow"><input name="name" placeholder="name" required><input type="email" name="email" placeholder="email" required><button>Send invite</button></form>
+      <form id="inv" class="inline"><input name="name" placeholder="Name" required><input type="email" name="email" placeholder="Email" required><button>Send invite</button></form>
       <p id="out"></p></div>
     <div class="rows">${list || `<div class="row"><small>No curators yet.</small></div>`}</div>
+    <div class="msg"><h1>Tools</h1>
+      <div class="acts left"><button id="digest" class="ghost">Send follower digest now</button><button id="sampleAdd" class="ghost">Add sample data</button><button id="sampleDel" class="ghost">Remove sample data</button></div>
+      <p id="tout"></p><small id="sampleInfo"></small></div>
     <script>
-    const out = document.getElementById('out');
+    const out = document.getElementById('out'), tout = document.getElementById('tout');
+    async function call(method, url, body) {
+      const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+      return { ok: r.ok, j: await r.json().catch(() => ({})) };
+    }
     async function invite(name, email) {
       out.textContent = 'Sending…';
-      const r = await fetch('/api/invites', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ name, email }) });
-      const j = await r.json().catch(() => ({}));
-      out.textContent = r.ok ? 'Invite sent to ' + j.invited : (j.error || 'Failed');
-      return r.ok;
+      const { ok, j } = await call('POST', '/api/invites', { name, email });
+      out.textContent = ok ? 'Invite sent to ' + j.invited : (j.error || 'Failed');
+      return ok;
     }
     document.getElementById('inv').addEventListener('submit', async (e) => {
       e.preventDefault(); const f = new FormData(e.target);
       if (await invite(f.get('name'), f.get('email'))) setTimeout(() => location.reload(), 900);
     });
+    document.querySelectorAll('.resend').forEach((b) => b.addEventListener('click', () => invite(b.dataset.name, b.dataset.email)));
     async function sampleInfo() {
-      const j = await (await fetch('/api/admin/sample')).json();
-      document.getElementById('sampleInfo').textContent = j.curators ? 'Sample data on: ' + j.curators + ' curators, ' + j.channels + ' channels, ' + j.pieces + ' pieces' : 'No sample data';
+      const { j } = await call('GET', '/api/admin/sample');
+      document.getElementById('sampleInfo').textContent = j.curators ? 'Sample data is on: ' + j.curators + ' curators, ' + j.channels + ' channels, ' + j.pieces + ' pieces.' : 'No sample data loaded.';
     }
     sampleInfo();
     document.getElementById('sampleAdd').addEventListener('click', async () => {
-      out.textContent = 'Adding…'; const r = await fetch('/api/admin/sample', { method: 'POST' }); const j = await r.json().catch(() => ({}));
-      out.textContent = r.ok ? (j.added ? 'Added ' + j.added + ' sample pieces. Open the home page to browse them.' : 'Sample data is already there.') : (j.error || 'Failed'); sampleInfo();
+      tout.textContent = 'Adding…'; const { ok, j } = await call('POST', '/api/admin/sample');
+      tout.textContent = ok ? (j.added ? 'Added ' + j.added + ' sample pieces. Open the home page to browse them.' : 'Sample data is already there.') : (j.error || 'Failed'); sampleInfo();
     });
     document.getElementById('sampleDel').addEventListener('click', async () => {
       if (!confirm('Remove all sample curators, channels and pieces? Your real ones are not touched.')) return;
-      const r = await fetch('/api/admin/sample', { method: 'DELETE' }); const j = await r.json().catch(() => ({}));
-      out.textContent = r.ok ? 'Removed ' + j.pieces + ' sample pieces.' : (j.error || 'Failed'); sampleInfo();
+      const { ok, j } = await call('DELETE', '/api/admin/sample');
+      tout.textContent = ok ? 'Removed ' + j.pieces + ' sample pieces.' : (j.error || 'Failed'); sampleInfo();
     });
     document.getElementById('digest').addEventListener('click', async () => {
-      out.textContent = 'Sending…'; const r = await fetch('/api/admin/digest', { method: 'POST' }); const j = await r.json().catch(() => ({}));
-      out.textContent = r.ok ? 'Digest: ' + j.pieces + ' new piece(s) in ' + j.channels + ' channel(s), ' + j.emails + ' email(s) sent' + (j.failed ? ', ' + j.failed + ' failed' : '') : (j.error || 'Failed');
+      tout.textContent = 'Sending…'; const { ok, j } = await call('POST', '/api/admin/digest');
+      tout.textContent = ok ? 'Digest: ' + j.pieces + ' new piece(s) in ' + j.channels + ' channel(s), ' + j.emails + ' email(s) sent' + (j.failed ? ', ' + j.failed + ' failed' : '') + '.' : (j.error || 'Failed');
     });
-    document.querySelectorAll('.resend').forEach((b) => b.addEventListener('click', () => invite(b.dataset.name, b.dataset.email)));
-    </script>`, "narrow"));
+    </script>`));
 });
 
 app.get("/", async (_req, res) => {
