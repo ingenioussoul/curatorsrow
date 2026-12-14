@@ -2,11 +2,11 @@ import "dotenv/config";
 import { randomUUID, randomBytes } from "node:crypto";
 import express, { type Request, type Response, type NextFunction } from "express";
 import { toNodeHandler, fromNodeHeaders } from "better-auth/node";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { auth } from "./auth.js";
 import { db } from "./db/index.js";
-import { channels, followers, pieces, user } from "./db/schema.js";
+import { channels, followers, pieces, session, user } from "./db/schema.js";
 import { sendMail } from "./mail.js";
 import { esc, money, page } from "./views.js";
 
@@ -39,7 +39,7 @@ app.post("/api/invites", needAdmin, async (req, res) => {
   const body = z.object({ email: z.email(), name: z.string().min(1) }).parse(req.body);
   const email = body.email.toLowerCase();
   await db.insert(user).values({ id: randomUUID(), name: body.name, email, emailVerified: false }).onConflictDoNothing();
-  await auth.api.signInMagicLink({ body: { email }, headers: fromNodeHeaders(req.headers) });
+  await auth.api.signInMagicLink({ body: { email, callbackURL: "/" }, headers: fromNodeHeaders(req.headers) });
   res.json({ invited: email });
 });
 
@@ -96,6 +96,68 @@ app.get("/follow/confirm", async (req, res) => {
   const token = String(req.query.token ?? "");
   const [row] = await db.update(followers).set({ confirmedAt: new Date() }).where(eq(followers.token, token)).returning();
   res.send(page("Following", `<div class="msg">${row ? "You're following. We'll email you when new pieces arrive." : "That link isn't valid."}</div>`));
+});
+
+
+// --- Sign-in + admin pages (HTML) ---
+const safeNext = (n: unknown) => (typeof n === "string" && /^\/[^/\\]/.test(n) ? n : "/");
+
+app.get("/signin", (req, res) => {
+  const next = safeNext(req.query.next);
+  res.send(page("Sign in — Curators Row", `
+    <header><h1>Curators Row</h1><p>Invite only. Enter the email you were invited with and we'll send a link. No password.</p></header>
+    <div class="msg"><form id="f" class="follow"><input type="email" name="email" placeholder="your email" required autofocus><button>Send link</button></form><p id="out"></p></div>
+    <script>
+    document.getElementById('f').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const out = document.getElementById('out'); out.textContent = 'Sending…';
+      const email = new FormData(e.target).get('email');
+      try {
+        await fetch('/api/auth/sign-in/magic-link', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ email, callbackURL: ${JSON.stringify(next)} }) });
+        out.textContent = 'If that email is invited, a link is on its way. Check your inbox.';
+      } catch { out.textContent = 'Could not send. Try again.'; }
+    });
+    </script>`));
+});
+
+app.get("/admin", async (req, res) => {
+  const u = await getUser(req);
+  if (!u) return void res.redirect("/signin?next=/admin");
+  if (!ADMINS.includes(u.email.toLowerCase()))
+    return void res.status(403).send(page("Not allowed", `<div class="msg">This account isn't an admin.</div>`));
+
+  const rows = await db.select({
+    id: user.id, name: user.name, email: user.email, createdAt: user.createdAt,
+    lastSeen: sql<Date | null>`max(${session.createdAt})`,
+    channels: sql<number>`(select count(*)::int from ${channels} where ${channels.curatorId} = ${user.id})`,
+  }).from(user).leftJoin(session, eq(session.userId, user.id)).groupBy(user.id).orderBy(desc(user.createdAt));
+
+  const fmt = (d: Date | null) => (d ? new Date(d).toISOString().slice(0, 10) : "—");
+  const list = rows.map((r) => `<div class="card"><b>${esc(r.name)}</b><span>${esc(r.email)}</span>
+    <span>${r.lastSeen ? `last in ${fmt(r.lastSeen)}` : "not opened yet"} · ${r.channels} channel${r.channels === 1 ? "" : "s"}</span>
+    <button class="resend" data-name="${esc(r.name)}" data-email="${esc(r.email)}">${r.lastSeen ? "Send new link" : "Resend invite"}</button></div>`).join("");
+
+  res.send(page("Admin — Curators Row", `
+    <header><div><h1>Curators Row · Admin</h1><p>Signed in as ${esc(u.email)}</p></div></header>
+    <div class="msg"><h1>Invite a curator</h1>
+      <form id="inv" class="follow"><input name="name" placeholder="name" required><input type="email" name="email" placeholder="email" required><button>Send invite</button></form>
+      <p id="out"></p></div>
+    <div class="grid">${list || `<div class="card"><span>No curators yet.</span></div>`}</div>
+    <script>
+    const out = document.getElementById('out');
+    async function invite(name, email) {
+      out.textContent = 'Sending…';
+      const r = await fetch('/api/invites', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ name, email }) });
+      const j = await r.json().catch(() => ({}));
+      out.textContent = r.ok ? 'Invite sent to ' + j.invited : (j.error || 'Failed');
+      return r.ok;
+    }
+    document.getElementById('inv').addEventListener('submit', async (e) => {
+      e.preventDefault(); const f = new FormData(e.target);
+      if (await invite(f.get('name'), f.get('email'))) setTimeout(() => location.reload(), 900);
+    });
+    document.querySelectorAll('.resend').forEach((b) => b.addEventListener('click', () => invite(b.dataset.name, b.dataset.email)));
+    </script>`));
 });
 
 app.get("/", (_req, res) => void res.send(page("Curators Row", `<header><h1>Curators Row</h1><p>Invite only.</p></header>`)));

@@ -10,7 +10,7 @@ h1{font-size:15px;margin:0;font-weight:600}p{margin:4px 0;color:#555;max-width:6
 .card b{display:block;margin-top:8px;font-weight:600}.card span{color:#777}
 form.follow{display:flex;gap:8px;align-items:center}input{font:inherit;padding:6px 8px;border:1px solid #bbb;border-radius:0}
 button{font:inherit;padding:6px 12px;border:1px solid #111;background:#111;color:#fff;border-radius:0;cursor:pointer}
-.sold img{opacity:.45}.msg{padding:24px}`;
+.sold img{opacity:.45}.msg{padding:24px}.msg h1{margin-bottom:12px}.card button{margin-top:10px}.card span{display:block}`;
 
 export const page = (title: string, body: string) =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${css}</style></head><body>${body}</body></html>`;
