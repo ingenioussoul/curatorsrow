@@ -9,6 +9,7 @@ import { db } from "./db/index.js";
 import { channels, followers, pieces, session, user } from "./db/schema.js";
 import { mailDiagnostics, sendMail } from "./mail.js";
 import { setupDatabase } from "./setup.js";
+import { IMG_PATH, deletePhoto, getPhoto, savePhoto, storageCheck, storageConfig, storageReady, thumbOf } from "./storage.js";
 import { esc, money, page } from "./views.js";
 
 import { BASE_URL } from "./config.js";
@@ -57,7 +58,8 @@ app.post("/api/channels", needCurator, async (req, res) => {
 app.post("/api/channels/:id/pieces", needCurator, async (req, res) => {
   const b = z.object({
     title: z.string().min(1), description: z.string().optional(),
-    priceCents: z.number().int().nonnegative().optional(), imageUrl: z.url(),
+    priceCents: z.number().int().nonnegative().optional(),
+    imageUrl: z.union([z.url(), z.string().regex(IMG_PATH)]),
   }).parse(req.body);
   const [ch] = await db.select().from(channels)
     .where(and(eq(channels.id, req.params.id), eq(channels.curatorId, res.locals.user.id)));
@@ -66,13 +68,30 @@ app.post("/api/channels/:id/pieces", needCurator, async (req, res) => {
   res.status(201).json(row);
 });
 
+// --- Photos: upload (curators) and serve (public, cached forever; filenames are random UUIDs) ---
+app.post("/api/upload", needCurator, express.raw({ type: ["image/*", "application/octet-stream"], limit: "25mb" }), async (req, res) => {
+  if (!storageReady) return void res.status(503).json({ error: "Photo storage isn't set up yet" });
+  if (!Buffer.isBuffer(req.body) || !req.body.length) return void res.status(400).json({ error: "No photo received" });
+  try { res.status(201).json({ imageUrl: await savePhoto(req.body) }); }
+  catch { res.status(400).json({ error: "That file isn't a photo we can read. Try a JPG or PNG." }); }
+});
+
+app.get("/img/:file", async (req, res) => {
+  if (!/^[0-9a-f-]{36}(-t)?\.jpg$/.test(req.params.file)) return void res.status(404).end();
+  const f = await getPhoto(req.params.file);
+  if (!f) return void res.status(404).end();
+  res.set({ "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=31536000, immutable" });
+  if (f.length) res.set("Content-Length", String(f.length));
+  f.body.pipe(res);
+});
+
 // --- Public: channel page ---
 app.get("/c/:slug", async (req, res) => {
   const [ch] = await db.select().from(channels).where(eq(channels.slug, req.params.slug));
   if (!ch) return void res.status(404).send(page("Not found", `<div class="msg">No such channel.</div>`));
   const [curator] = await db.select({ name: user.name }).from(user).where(eq(user.id, ch.curatorId));
   const items = await db.select().from(pieces).where(eq(pieces.channelId, ch.id)).orderBy(desc(pieces.createdAt));
-  const cards = items.map((p) => `<div class="card ${p.status}"><img src="${esc(p.imageUrl)}" alt="${esc(p.title)}" loading="lazy"><b>${esc(p.title)}</b><span>${p.status === "sold" ? "Sold" : esc(money(p.priceCents))}</span></div>`).join("");
+  const cards = items.map((p) => `<div class="card ${p.status}"><img src="${esc(thumbOf(p.imageUrl))}" alt="${esc(p.title)}" loading="lazy"><b>${esc(p.title)}</b><span>${p.status === "sold" ? "Sold" : esc(money(p.priceCents))}</span></div>`).join("");
   res.send(page(`${ch.title} — Curators Row`, `
     <header><div><h1>${esc(ch.title)}</h1><p>by ${esc(curator?.name ?? "")}</p>${ch.description ? `<p>${esc(ch.description)}</p>` : ""}</div>
     <form class="follow" method="post" action="/follow"><input type="hidden" name="channelId" value="${esc(ch.id)}"><input type="email" name="email" placeholder="your email" required><button>Follow</button></form></header>
@@ -109,7 +128,7 @@ app.get("/api/me", needCurator, async (_req, res) => {
     const ps = await db.select().from(pieces).where(eq(pieces.channelId, c.id)).orderBy(desc(pieces.createdAt));
     out.push({ ...c, pieces: ps });
   }
-  res.json({ id: u.id, name: u.name, email: u.email, isAdmin: ADMINS.includes(u.email.toLowerCase()), channels: out });
+  res.json({ id: u.id, name: u.name, email: u.email, isAdmin: ADMINS.includes(u.email.toLowerCase()), storageReady, channels: out });
 });
 
 app.patch("/api/me", needCurator, async (req, res) => {
@@ -134,7 +153,8 @@ app.patch("/api/pieces/:id", needCurator, async (req, res) => {
 
 app.delete("/api/pieces/:id", needCurator, async (req, res) => {
   if (!(await ownedPiece(req.params.id, res.locals.user.id))) return void res.status(404).json({ error: "Piece not found" });
-  await db.delete(pieces).where(eq(pieces.id, req.params.id));
+  const [gone] = await db.delete(pieces).where(eq(pieces.id, req.params.id)).returning({ imageUrl: pieces.imageUrl });
+  if (gone) await deletePhoto(gone.imageUrl);
   res.json({ deleted: true });
 });
 
@@ -162,10 +182,12 @@ app.get("/me", async (req, res) => {
       return j;
     }
     const money = (c) => c == null ? '' : '$' + (c / 100).toLocaleString('en-US');
+    const thumb = (u) => (u.startsWith('/img/') && u.endsWith('.jpg')) ? u.slice(0, -4) + '-t.jpg' : u;
+    let ME = { storageReady: false };
 
     function pieceRow(p, reload) {
       return h('div', { class: 'prow' },
-        h('img', { src: p.imageUrl, alt: '' }),
+        h('img', { src: thumb(p.imageUrl), alt: '' }),
         h('div', {}, h('b', {}, p.title), h('small', {}, p.status === 'sold' ? 'Sold' : money(p.priceCents) || 'No price')),
         h('div', { class: 'acts' },
           h('button', { class: 'ghost', onclick: async () => { await api('PATCH', '/api/pieces/' + p.id, { status: p.status === 'sold' ? 'available' : 'sold' }); reload(); } }, p.status === 'sold' ? 'Mark available' : 'Mark sold'),
@@ -174,17 +196,29 @@ app.get("/me", async (req, res) => {
 
     function addPieceForm(ch, reload) {
       const out = h('p', {});
+      const preview = h('img', { class: 'preview', alt: '', hidden: '' });
+      const file = h('input', { name: 'photo', type: 'file', accept: 'image/*', required: '', onchange: () => {
+        const f = file.files[0]; if (!f) return; preview.src = URL.createObjectURL(f); preview.hidden = false; } });
       const f = h('form', { class: 'stack', onsubmit: async (e) => {
-        e.preventDefault(); const d = new FormData(f); out.textContent = 'Adding…';
+        e.preventDefault(); const d = new FormData(f); const btn = f.querySelector('button'); btn.disabled = true;
         const price = parseFloat(d.get('price'));
         try {
-          await api('POST', '/api/channels/' + ch.id + '/pieces', { title: d.get('title'), imageUrl: d.get('imageUrl'),
+          let imageUrl = d.get('imageUrl');
+          if (ME.storageReady) {
+            const photo = file.files[0]; out.textContent = 'Uploading photo…';
+            const up = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': photo.type || 'application/octet-stream' }, body: photo });
+            const uj = await up.json().catch(() => ({})); if (!up.ok) throw new Error(uj.error || 'Upload failed');
+            imageUrl = uj.imageUrl;
+          }
+          out.textContent = 'Saving…';
+          await api('POST', '/api/channels/' + ch.id + '/pieces', { title: d.get('title'), imageUrl,
             description: d.get('description') || undefined, priceCents: isNaN(price) ? undefined : Math.round(price * 100) });
           reload();
-        } catch (err) { out.textContent = err.message; }
+        } catch (err) { out.textContent = err.message; btn.disabled = false; }
       } },
         h('input', { name: 'title', placeholder: 'Title', required: '' }),
-        h('input', { name: 'imageUrl', type: 'url', placeholder: 'Photo link (https://…)', required: '' }),
+        ME.storageReady ? file : h('input', { name: 'imageUrl', type: 'url', placeholder: 'Photo link (https://…)', required: '' }),
+        ME.storageReady ? preview : null,
         h('input', { name: 'price', type: 'number', min: '0', step: '0.01', placeholder: 'Price in dollars (optional)', inputmode: 'decimal' }),
         h('input', { name: 'description', placeholder: 'Details (optional)' }),
         h('button', {}, 'Add piece'), out);
@@ -192,7 +226,7 @@ app.get("/me", async (req, res) => {
     }
 
     async function render() {
-      const me = await api('GET', '/api/me');
+      const me = await api('GET', '/api/me'); ME = me;
       document.getElementById('nameInput').value = me.name;
       const root = document.getElementById('channels'); root.replaceChildren();
       if (!me.channels.length) root.append(h('div', { class: 'msg' }, h('small', {}, 'No channels yet. Create your first one above.')));
@@ -233,6 +267,7 @@ app.get("/healthz", async (_req, res) => {
     }
   } catch (e) { out.error = (e as Error).message.slice(0, 120); }
   out.mail = await mailDiagnostics();
+  out.storage = { found: storageConfig(), bucket: await storageCheck() };
   res.status(out.db && out.migrated ? 200 : 503).json(out);
 });
 

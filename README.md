@@ -16,5 +16,8 @@ Invite-only home furnishings. Curators keep **channels** (Are.na-style collectio
 - On boot the app applies migrations and creates a user row for each `ADMIN_EMAILS` address, so there are no manual database steps. After changing `src/db/schema.ts`, run `npm run db:generate` and commit the new file in `drizzle/`.
 - Without `RESEND_API_KEY`, emails print to the server log.
 
+## Photos
+Curators pick a photo; the app orients it, strips location/camera data, stores a 1600px and a 600px JPEG in the Railway bucket, and serves them from `/img/…` on your own domain. Connect the bucket to the service with Railway variable references. Accepted names: endpoint `S3_ENDPOINT` / `AWS_ENDPOINT_URL_S3` / `AWS_ENDPOINT_URL`; bucket `S3_BUCKET` / `AWS_S3_BUCKET_NAME` / `BUCKET`; keys `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY`. `/healthz` shows which were found. Without them the add-piece form falls back to pasting a link.
+
 ## Not built yet
-Stripe checkout, image upload (pieces take an image URL), new-piece notification emails, curator dashboard UI, the invite agent.
+Stripe checkout, new-piece notification emails, curator dashboard UI, the invite agent.
