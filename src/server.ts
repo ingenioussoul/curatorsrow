@@ -539,7 +539,7 @@ app.get("/", async (_req, res) => {
     const cover = ps.find((p) => p.status === "available") ?? ps[0];
     cards.push(`<a class="card" href="/c/${esc(c.slug)}"><img src="${esc(thumbOf(cover.imageUrl))}" alt="" loading="lazy"><b>${esc(c.title)}</b><span>by ${esc(c.curator)} · ${ps.length} piece${ps.length === 1 ? "" : "s"}</span></a>`);
   }
-  res.send(page("Curators Row", `<header><div><h1>Collected channels</h1><p>Considered furnishings and objects, pieces chosen one at a time.</p></div></header>
+  res.send(page("Curators Row", `<header class="intro"><h1 class="sr">Collected channels</h1><p>Considered furnishings and objects, pieces chosen one at a time.</p></header>
     <div class="grid">${cards.join("") || `<div class="card"><span>Nothing here yet.</span></div>`}</div>`));
 });
 
