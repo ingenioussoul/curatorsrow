@@ -184,7 +184,7 @@ app.get("/me", async (req, res) => {
   if (!u) return void res.redirect("/signin?next=/me");
   const isAdmin = ADMINS.includes(u.email.toLowerCase());
   res.send(page("Your channels — Curators Row", `
-    <header><div><h1>Curators Row</h1><p>${esc(u.email)}</p></div><nav>${isAdmin ? `<a href="/admin">Admin</a>` : ""}</nav></header>
+    <header><div><h1>Your channels</h1><p>${esc(u.email)}</p></div><nav>${isAdmin ? `<a href="/admin">Admin</a>` : ""}</nav></header>
     <div class="msg"><h1>Your name</h1><p>Shown on every channel you publish.</p>
       <form id="nameForm" class="follow"><input id="nameInput" required maxlength="80"><button>Save</button></form><p id="nameOut"></p></div>
     <div class="msg" style="border-top:1px solid var(--line)"><h1>New channel</h1>
@@ -348,7 +348,7 @@ const safeNext = (n: unknown) => (typeof n === "string" && /^\/[^/\\]/.test(n) ?
 app.get("/signin", (req, res) => {
   const next = safeNext(req.query.next);
   res.send(page("Sign in — Curators Row", `
-    <header><h1>Curators Row</h1><p>Invite only. Enter the email you were invited with and we'll send a link. No password.</p></header>
+    <header><div><h1>Sign in</h1><p>Invite only. Enter the email you were invited with and we'll send a link. No password.</p></div></header>
     <div class="msg"><form id="f" class="follow"><input type="email" name="email" placeholder="your email" required autofocus><button>Send link</button></form><p id="out"></p></div>
     <script>
     document.getElementById('f').addEventListener('submit', async (e) => {
@@ -381,7 +381,7 @@ app.get("/admin", async (req, res) => {
     <button class="resend" data-name="${esc(r.name)}" data-email="${esc(r.email)}">${r.lastSeen ? "Send new link" : "Resend invite"}</button></div>`).join("");
 
   res.send(page("Admin — Curators Row", `
-    <header><div><h1>Curators Row · Admin</h1><p>Signed in as ${esc(u.email)}</p></div><nav><a href="/me">My channels</a></nav></header>
+    <header><div><h1>Admin</h1><p>Signed in as ${esc(u.email)}</p></div><nav><a href="/me">My channels</a></nav></header>
     <div class="msg"><h1>Invite a curator</h1>
       <p><button id="digest" class="ghost">Send today's follower digest now</button></p>
       <p><button id="sampleAdd" class="ghost">Add sample data</button> <button id="sampleDel" class="ghost">Remove sample data</button> <small id="sampleInfo"></small></p>
@@ -433,7 +433,7 @@ app.get("/", async (_req, res) => {
     const cover = ps.find((p) => p.status === "available") ?? ps[0];
     cards.push(`<a class="card" href="/c/${esc(c.slug)}"><img src="${esc(thumbOf(cover.imageUrl))}" alt="" loading="lazy"><b>${esc(c.title)}</b><span>by ${esc(c.curator)} · ${ps.length} piece${ps.length === 1 ? "" : "s"}</span></a>`);
   }
-  res.send(page("Curators Row", `<header><div><h1>Curators Row</h1><p>Invite-only home furnishings, collected into channels.</p></div><nav><a href="/signin">Curator sign-in</a></nav></header>
+  res.send(page("Curators Row", `<header><div><h1>Collected channels</h1><p>Invite-only home furnishings, gathered by the people who find them.</p></div></header>
     <div class="grid">${cards.join("") || `<div class="card"><span>Nothing here yet.</span></div>`}</div>`));
 });
 

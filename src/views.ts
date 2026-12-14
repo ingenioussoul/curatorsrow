@@ -10,7 +10,8 @@ body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var
 .shell{width:100%;max-width:1360px;margin:0 auto;padding:0 32px}.page{flex:1}
 body.narrow .shell{max-width:960px}
 a{color:inherit;text-underline-offset:3px;text-decoration-color:#b3af95}a:hover{color:var(--olive-d)}
-header{display:flex;justify-content:space-between;align-items:flex-end;gap:14px 24px;flex-wrap:wrap;padding:44px 0 22px;border-bottom:1px solid var(--line)}
+.top{padding:26px 0 0}.mark{font-size:15px;letter-spacing:.16em;text-transform:uppercase;text-decoration:none;color:var(--olive-d)}.mark:hover{color:var(--ink)}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:14px 24px;flex-wrap:wrap;padding:30px 0 22px;border-bottom:1px solid var(--line)}
 h1{font-size:26px;font-weight:400;line-height:1.25;margin:0;letter-spacing:-.005em}
 header h1.line{font-size:28px}.soft{font-weight:400;font-style:italic;color:var(--muted);font-size:.64em;letter-spacing:0}
 nav a{margin-left:20px;font-size:14px;letter-spacing:.04em}
@@ -40,14 +41,14 @@ form.stack{display:flex;flex-direction:column;gap:10px;max-width:440px}
 .foot{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap:wrap;padding:26px 0 40px;border-top:1px solid var(--line);color:var(--muted);font-size:14px}
 .foot nav a{margin:0 0 0 20px}
 @media(pointer:coarse){input,button{min-height:44px}input{font-size:16px}button{font-size:14px}summary{min-height:44px;display:flex;align-items:center}}
-@media(max-width:600px){.shell{padding:0 18px}header{padding:28px 0 16px}header h1.line{font-size:23px}h1{font-size:23px}
+@media(max-width:600px){.shell{padding:0 18px}.top{padding-top:20px}header{padding:20px 0 16px}header h1.line{font-size:23px}h1{font-size:23px}
 .grid{grid-template-columns:repeat(2,1fr);gap:28px 12px;padding:22px 0 48px}.card b{font-size:16px}
 form.follow{width:100%}form.follow input{width:auto}.prow .acts{flex-basis:100%;justify-content:flex-start;margin-left:78px}
 .foot nav a{margin:0 16px 0 0}}`;
 
 export const page = (title: string, body: string, cls = "") =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f3f1e4"><title>${esc(title)}</title><style>${css}</style></head><body${cls ? ` class="${cls}"` : ""}>
-<div class="shell page">${body}</div>
+<div class="shell page"><div class="top"><a class="mark" href="/">Curators Row</a></div>${body}</div>
 <footer class="shell"><div class="foot"><span>Curators Row · Invite-only home furnishings</span><nav><a href="/">Browse</a><a href="/signin">Curator sign-in</a></nav></div></footer></body></html>`;
 
 export const money = (c: number | null) => (c == null ? "" : `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: 0 })}`);
