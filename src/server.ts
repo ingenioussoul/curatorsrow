@@ -40,7 +40,7 @@ app.post("/api/invites", needAdmin, async (req, res) => {
   const body = z.object({ email: z.email(), name: z.string().min(1) }).parse(req.body);
   const email = body.email.toLowerCase();
   await db.insert(user).values({ id: randomUUID(), name: body.name, email, emailVerified: false }).onConflictDoNothing();
-  await auth.api.signInMagicLink({ body: { email, callbackURL: "/" }, headers: fromNodeHeaders(req.headers) });
+  await auth.api.signInMagicLink({ body: { email, callbackURL: "/me" }, headers: fromNodeHeaders(req.headers) });
   res.json({ invited: email });
 });
 
@@ -100,6 +100,126 @@ app.get("/follow/confirm", async (req, res) => {
 });
 
 
+// --- Curator home: API ---
+app.get("/api/me", needCurator, async (_req, res) => {
+  const u = res.locals.user;
+  const chs = await db.select().from(channels).where(eq(channels.curatorId, u.id)).orderBy(desc(channels.createdAt));
+  const out = [];
+  for (const c of chs) {
+    const ps = await db.select().from(pieces).where(eq(pieces.channelId, c.id)).orderBy(desc(pieces.createdAt));
+    out.push({ ...c, pieces: ps });
+  }
+  res.json({ id: u.id, name: u.name, email: u.email, isAdmin: ADMINS.includes(u.email.toLowerCase()), channels: out });
+});
+
+app.patch("/api/me", needCurator, async (req, res) => {
+  const b = z.object({ name: z.string().trim().min(1).max(80) }).parse(req.body);
+  await db.update(user).set({ name: b.name }).where(eq(user.id, res.locals.user.id));
+  res.json({ name: b.name });
+});
+
+const ownedPiece = async (pieceId: string, curatorId: string) => {
+  const [row] = await db.select({ id: pieces.id }).from(pieces)
+    .innerJoin(channels, eq(channels.id, pieces.channelId))
+    .where(and(eq(pieces.id, pieceId), eq(channels.curatorId, curatorId)));
+  return row ?? null;
+};
+
+app.patch("/api/pieces/:id", needCurator, async (req, res) => {
+  const b = z.object({ status: z.enum(["available", "sold"]) }).parse(req.body);
+  if (!(await ownedPiece(req.params.id, res.locals.user.id))) return void res.status(404).json({ error: "Piece not found" });
+  const [row] = await db.update(pieces).set({ status: b.status }).where(eq(pieces.id, req.params.id)).returning();
+  res.json(row);
+});
+
+app.delete("/api/pieces/:id", needCurator, async (req, res) => {
+  if (!(await ownedPiece(req.params.id, res.locals.user.id))) return void res.status(404).json({ error: "Piece not found" });
+  await db.delete(pieces).where(eq(pieces.id, req.params.id));
+  res.json({ deleted: true });
+});
+
+// --- Curator home: page (rendered client-side from /api/me; all text via textContent) ---
+app.get("/me", async (req, res) => {
+  const u = await getUser(req);
+  if (!u) return void res.redirect("/signin?next=/me");
+  const isAdmin = ADMINS.includes(u.email.toLowerCase());
+  res.send(page("Your channels — Curators Row", `
+    <header><div><h1>Curators Row</h1><p>${esc(u.email)}</p></div><nav>${isAdmin ? `<a href="/admin">Admin</a>` : ""}</nav></header>
+    <div class="msg"><h1>Your name</h1><p>Shown on every channel you publish.</p>
+      <form id="nameForm" class="follow"><input id="nameInput" required maxlength="80"><button>Save</button></form><p id="nameOut"></p></div>
+    <div class="msg" style="border-top:1px solid #ddd"><h1>New channel</h1>
+      <form id="chForm" class="stack"><input name="title" placeholder="Channel title, e.g. Walnut &amp; Brass" required>
+        <input name="description" placeholder="One line about it (optional)"><button>Create channel</button></form><p id="chOut"></p></div>
+    <div id="channels"></div>
+    <script>
+    const h = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v); }
+      for (const c of kids.flat()) if (c != null) e.append(c); return e; };
+    async function api(method, url, body) {
+      const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || ('Error ' + r.status));
+      return j;
+    }
+    const money = (c) => c == null ? '' : '$' + (c / 100).toLocaleString('en-US');
+
+    function pieceRow(p, reload) {
+      return h('div', { class: 'prow' },
+        h('img', { src: p.imageUrl, alt: '' }),
+        h('div', {}, h('b', {}, p.title), h('small', {}, p.status === 'sold' ? 'Sold' : money(p.priceCents) || 'No price')),
+        h('div', { class: 'acts' },
+          h('button', { class: 'ghost', onclick: async () => { await api('PATCH', '/api/pieces/' + p.id, { status: p.status === 'sold' ? 'available' : 'sold' }); reload(); } }, p.status === 'sold' ? 'Mark available' : 'Mark sold'),
+          h('button', { class: 'ghost', onclick: async () => { if (confirm('Delete "' + p.title + '"?')) { await api('DELETE', '/api/pieces/' + p.id); reload(); } } }, 'Delete')));
+    }
+
+    function addPieceForm(ch, reload) {
+      const out = h('p', {});
+      const f = h('form', { class: 'stack', onsubmit: async (e) => {
+        e.preventDefault(); const d = new FormData(f); out.textContent = 'Adding…';
+        const price = parseFloat(d.get('price'));
+        try {
+          await api('POST', '/api/channels/' + ch.id + '/pieces', { title: d.get('title'), imageUrl: d.get('imageUrl'),
+            description: d.get('description') || undefined, priceCents: isNaN(price) ? undefined : Math.round(price * 100) });
+          reload();
+        } catch (err) { out.textContent = err.message; }
+      } },
+        h('input', { name: 'title', placeholder: 'Title', required: '' }),
+        h('input', { name: 'imageUrl', type: 'url', placeholder: 'Photo link (https://…)', required: '' }),
+        h('input', { name: 'price', type: 'number', min: '0', step: '0.01', placeholder: 'Price in dollars (optional)', inputmode: 'decimal' }),
+        h('input', { name: 'description', placeholder: 'Details (optional)' }),
+        h('button', {}, 'Add piece'), out);
+      return h('details', {}, h('summary', {}, '+ Add a piece'), f);
+    }
+
+    async function render() {
+      const me = await api('GET', '/api/me');
+      document.getElementById('nameInput').value = me.name;
+      const root = document.getElementById('channels'); root.replaceChildren();
+      if (!me.channels.length) root.append(h('div', { class: 'msg' }, h('small', {}, 'No channels yet. Create your first one above.')));
+      for (const ch of me.channels) {
+        root.append(h('section', { class: 'chan' },
+          h('div', { class: 'chead' }, h('div', {}, h('h1', {}, ch.title), ch.description ? h('small', {}, ch.description) : null),
+            h('a', { href: '/c/' + ch.slug, target: '_blank' }, 'View public page ↗')),
+          addPieceForm(ch, render),
+          ...ch.pieces.map((p) => pieceRow(p, render)),
+          ch.pieces.length ? null : h('small', { class: 'empty' }, 'Nothing in this channel yet.')));
+      }
+    }
+
+    document.getElementById('nameForm').addEventListener('submit', async (e) => {
+      e.preventDefault(); const out = document.getElementById('nameOut');
+      try { const r = await api('PATCH', '/api/me', { name: document.getElementById('nameInput').value }); out.textContent = 'Saved as ' + r.name; }
+      catch (err) { out.textContent = err.message; }
+    });
+    document.getElementById('chForm').addEventListener('submit', async (e) => {
+      e.preventDefault(); const d = new FormData(e.target); const out = document.getElementById('chOut');
+      try { await api('POST', '/api/channels', { title: d.get('title'), description: d.get('description') || undefined }); e.target.reset(); out.textContent = ''; render(); }
+      catch (err) { out.textContent = err.message; }
+    });
+    render();
+    </script>`, "narrow"));
+});
+
 // Health: DB reachable and migrated? Safe to expose (no data).
 app.get("/healthz", async (_req, res) => {
   const out: Record<string, unknown> = { app: true, db: false, migrated: false, adminRowExists: false };
@@ -117,7 +237,7 @@ app.get("/healthz", async (_req, res) => {
 });
 
 // --- Sign-in + admin pages (HTML) ---
-const safeNext = (n: unknown) => (typeof n === "string" && /^\/[^/\\]/.test(n) ? n : "/");
+const safeNext = (n: unknown) => (typeof n === "string" && /^\/[^/\\]/.test(n) ? n : "/me");
 
 app.get("/signin", (req, res) => {
   const next = safeNext(req.query.next);
@@ -134,7 +254,7 @@ app.get("/signin", (req, res) => {
         out.textContent = r.ok ? 'If that email is invited, a link is on its way. Check your inbox.' : 'Something went wrong on our side (' + r.status + '). The site owner has been notified in the logs.';
       } catch { out.textContent = 'Could not send. Try again.'; }
     });
-    </script>`));
+    </script>`, "narrow"));
 });
 
 app.get("/admin", async (req, res) => {
@@ -150,16 +270,16 @@ app.get("/admin", async (req, res) => {
   }).from(user).leftJoin(session, eq(session.userId, user.id)).groupBy(user.id).orderBy(desc(user.createdAt));
 
   const fmt = (d: Date | null) => (d ? new Date(d).toISOString().slice(0, 10) : "—");
-  const list = rows.map((r) => `<div class="card"><b>${esc(r.name)}</b><span>${esc(r.email)}</span>
-    <span>${r.lastSeen ? `last in ${fmt(r.lastSeen)}` : "not opened yet"} · ${r.channels} channel${r.channels === 1 ? "" : "s"}</span>
+  const list = rows.map((r) => `<div class="row"><div><b>${esc(r.name)}</b><small>${esc(r.email)}</small>
+    <small>${r.lastSeen ? `last in ${fmt(r.lastSeen)}` : "invite not opened yet"} · ${r.channels} channel${r.channels === 1 ? "" : "s"}</small></div>
     <button class="resend" data-name="${esc(r.name)}" data-email="${esc(r.email)}">${r.lastSeen ? "Send new link" : "Resend invite"}</button></div>`).join("");
 
   res.send(page("Admin — Curators Row", `
-    <header><div><h1>Curators Row · Admin</h1><p>Signed in as ${esc(u.email)}</p></div></header>
+    <header><div><h1>Curators Row · Admin</h1><p>Signed in as ${esc(u.email)}</p></div><nav><a href="/me">My channels</a></nav></header>
     <div class="msg"><h1>Invite a curator</h1>
       <form id="inv" class="follow"><input name="name" placeholder="name" required><input type="email" name="email" placeholder="email" required><button>Send invite</button></form>
       <p id="out"></p></div>
-    <div class="grid">${list || `<div class="card"><span>No curators yet.</span></div>`}</div>
+    <div class="rows">${list || `<div class="row"><small>No curators yet.</small></div>`}</div>
     <script>
     const out = document.getElementById('out');
     async function invite(name, email) {
@@ -174,7 +294,7 @@ app.get("/admin", async (req, res) => {
       if (await invite(f.get('name'), f.get('email'))) setTimeout(() => location.reload(), 900);
     });
     document.querySelectorAll('.resend').forEach((b) => b.addEventListener('click', () => invite(b.dataset.name, b.dataset.email)));
-    </script>`));
+    </script>`, "narrow"));
 });
 
 app.get("/", (_req, res) => void res.send(page("Curators Row", `<header><h1>Curators Row</h1><p>Invite only.</p></header>`)));
