@@ -62,6 +62,6 @@ header nav{flex-basis:100%}header nav a:first-child{margin-left:0}
 export const page = (title: string, body: string, cls = "", head = "") =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f3f1e4"><title>${esc(title)}</title>${head}<style>${css}</style></head><body${cls ? ` class="${cls}"` : ""}>
 <div class="shell page"><div class="top"><a class="mark" href="/">Curators Row</a></div>${body}</div>
-<footer class="shell"><div class="foot"><span>Curators Row · Invite-only home furnishings</span><nav><a href="/">Browse</a><a href="/signin">Curator sign-in</a></nav></div></footer></body></html>`;
+<footer class="shell"><div class="foot"><span>Curators Row · Considered furnishings and objects</span><nav><a href="/">Browse</a><a href="/signin">Curator sign-in</a></nav></div></footer></body></html>`;
 
 export const money = (c: number | null) => (c == null ? "" : `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: 0 })}`);
