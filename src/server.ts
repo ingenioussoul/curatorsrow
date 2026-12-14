@@ -140,6 +140,11 @@ app.delete("/api/channels/:id", needCurator, async (req, res) => {
 });
 
 // --- Curator home: API ---
+app.get("/api/session", async (req, res) => {
+  const u = await getUser(req);
+  res.json({ in: !!u, admin: !!u && ADMINS.includes(u.email.toLowerCase()) });
+});
+
 app.get("/api/me", needCurator, async (_req, res) => {
   const u = res.locals.user;
   const chs = await db.select().from(channels).where(eq(channels.curatorId, u.id)).orderBy(desc(channels.createdAt));
