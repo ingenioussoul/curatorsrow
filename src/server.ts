@@ -187,7 +187,7 @@ app.get("/me", async (req, res) => {
     <header><div><h1>Curators Row</h1><p>${esc(u.email)}</p></div><nav>${isAdmin ? `<a href="/admin">Admin</a>` : ""}</nav></header>
     <div class="msg"><h1>Your name</h1><p>Shown on every channel you publish.</p>
       <form id="nameForm" class="follow"><input id="nameInput" required maxlength="80"><button>Save</button></form><p id="nameOut"></p></div>
-    <div class="msg" style="border-top:1px solid #ddd"><h1>New channel</h1>
+    <div class="msg" style="border-top:1px solid var(--line)"><h1>New channel</h1>
       <form id="chForm" class="stack"><input name="title" placeholder="Channel title, e.g. Walnut &amp; Brass" required>
         <input name="description" placeholder="One line about it (optional)"><button>Create channel</button></form><p id="chOut"></p></div>
     <div id="channels"></div>

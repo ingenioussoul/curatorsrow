@@ -14,16 +14,16 @@ type Piece = typeof pieces.$inferSelect;
 function emailHtml(curator: string, ch: { title: string; slug: string }, items: Piece[], unsub: string) {
   const link = `${BASE_URL}/c/${ch.slug}`;
   const cell = (p: Piece) => `<td width="50%" valign="top" style="padding:0 6px 16px">
-    <a href="${link}" style="text-decoration:none;color:#111"><img src="${esc(abs(thumbOf(p.imageUrl)))}" alt="${esc(p.title)}" width="100%" style="display:block;width:100%;height:auto;background:#f2f2f2">
-    <div style="font-weight:600;margin-top:8px">${esc(p.title)}</div><div style="color:#777">${esc(money(p.priceCents))}</div></a></td>`;
+    <a href="${link}" style="text-decoration:none;color:#2b2a1e"><div style="background:#e7e4d0;padding:10px"><img src="${esc(abs(thumbOf(p.imageUrl)))}" alt="${esc(p.title)}" width="100%" style="display:block;width:100%;height:auto"></div>
+    <div style="margin-top:8px;font-size:16px">${esc(p.title)}</div><div style="color:#7b775f;font-style:italic">${esc(money(p.priceCents))}</div></a></td>`;
   const rows: string[] = [];
   for (let i = 0; i < items.length; i += 2) rows.push(`<tr>${cell(items[i])}${items[i + 1] ? cell(items[i + 1]) : "<td></td>"}</tr>`);
-  return `<div style="font:14px/1.5 ui-monospace,Menlo,monospace;color:#111;max-width:560px;margin:0 auto;padding:24px">
-    <div style="font-size:15px;font-weight:600">${esc(ch.title)}</div>
-    <div style="color:#555;margin-bottom:20px">New from ${esc(curator)} · ${items.length} piece${items.length === 1 ? "" : "s"}</div>
+  return `<div style="font:16px/1.55 Georgia,'Iowan Old Style',serif;color:#2b2a1e;background:#f3f1e4;max-width:560px;margin:0 auto;padding:28px">
+    <div style="font-size:24px">${esc(ch.title)}</div>
+    <div style="color:#7b775f;font-style:italic;margin-bottom:20px">New from ${esc(curator)} · ${items.length} piece${items.length === 1 ? "" : "s"}</div>
     <table width="100%" cellspacing="0" cellpadding="0" style="table-layout:fixed">${rows.join("")}</table>
-    <p><a href="${link}" style="color:#111">See the whole channel →</a></p>
-    <p style="color:#999;font-size:12px;margin-top:32px">You follow this channel on Curators Row. <a href="${unsub}" style="color:#999">Unsubscribe</a></p></div>`;
+    <p><a href="${link}" style="color:#454d28">See the whole channel →</a></p>
+    <p style="color:#7b775f;font-size:13px;margin-top:32px">You follow this channel on Curators Row. <a href="${unsub}" style="color:#7b775f">Unsubscribe</a></p></div>`;
 }
 
 // One email per follower per channel, covering everything new since they followed.
