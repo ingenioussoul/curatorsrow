@@ -8,6 +8,7 @@ import { auth } from "./auth.js";
 import { db } from "./db/index.js";
 import { channels, followers, pieces, session, user } from "./db/schema.js";
 import { sendMail } from "./mail.js";
+import { setupDatabase } from "./setup.js";
 import { esc, money, page } from "./views.js";
 
 import { BASE_URL } from "./config.js";
@@ -184,4 +185,5 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
 });
 
 const port = Number(process.env.PORT ?? 3000);
+await setupDatabase(ADMINS);
 app.listen(port, () => console.log(`Curators Row on :${port}`));

@@ -7,13 +7,13 @@ Invite-only home furnishings. Curators keep **channels** (Are.na-style collectio
 
 ## Run
     cp .env.example .env   # fill in DATABASE_URL etc.
-    npm run db:migrate
     npm run dev
 
 ## Flow
 - `POST /api/invites` (admin only, `ADMIN_EMAILS`) creates a curator and emails a magic link. Sessions last ~180 days.
 - `POST /api/channels`, `POST /api/channels/:id/pieces` (curator session).
 - `GET /c/:slug` public channel page. `POST /follow` then `/follow/confirm?token=` for email follow.
+- On boot the app applies migrations and creates a user row for each `ADMIN_EMAILS` address, so there are no manual database steps. After changing `src/db/schema.ts`, run `npm run db:generate` and commit the new file in `drizzle/`.
 - Without `RESEND_API_KEY`, emails print to the server log.
 
 ## Not built yet
