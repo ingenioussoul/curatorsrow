@@ -2,7 +2,7 @@ import "dotenv/config";
 import { randomUUID, randomBytes } from "node:crypto";
 import express, { type Request, type Response, type NextFunction } from "express";
 import { toNodeHandler, fromNodeHeaders } from "better-auth/node";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { auth } from "./auth.js";
 import { db } from "./db/index.js";
@@ -99,6 +99,21 @@ app.get("/follow/confirm", async (req, res) => {
 });
 
 
+// Health: DB reachable and migrated? Safe to expose (no data).
+app.get("/healthz", async (_req, res) => {
+  const out: Record<string, unknown> = { app: true, db: false, migrated: false, adminRowExists: false, mail: process.env.RESEND_API_KEY ? "resend" : "log-only" };
+  try {
+    await db.execute(sql`select 1`); out.db = true;
+    const t = await db.execute(sql`select to_regclass('public."user"') as u`);
+    out.migrated = Boolean((t.rows[0] as { u: string | null }).u);
+    if (out.migrated && ADMINS.length) {
+      const a = await db.select({ id: user.id }).from(user).where(inArray(sql`lower(${user.email})`, ADMINS)).limit(1);
+      out.adminRowExists = a.length > 0;
+    }
+  } catch (e) { out.error = (e as Error).message.slice(0, 120); }
+  res.status(out.db && out.migrated ? 200 : 503).json(out);
+});
+
 // --- Sign-in + admin pages (HTML) ---
 const safeNext = (n: unknown) => (typeof n === "string" && /^\/[^/\\]/.test(n) ? n : "/");
 
@@ -113,8 +128,8 @@ app.get("/signin", (req, res) => {
       const out = document.getElementById('out'); out.textContent = 'Sending…';
       const email = new FormData(e.target).get('email');
       try {
-        await fetch('/api/auth/sign-in/magic-link', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ email, callbackURL: ${JSON.stringify(next)} }) });
-        out.textContent = 'If that email is invited, a link is on its way. Check your inbox.';
+        const r = await fetch('/api/auth/sign-in/magic-link', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ email, callbackURL: ${JSON.stringify(next)} }) });
+        out.textContent = r.ok ? 'If that email is invited, a link is on its way. Check your inbox.' : 'Something went wrong on our side (' + r.status + '). The site owner has been notified in the logs.';
       } catch { out.textContent = 'Could not send. Try again.'; }
     });
     </script>`));
