@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm";
-import { integer, pgTable, text, timestamp, uniqueIndex, index } from "drizzle-orm/pg-core";
+import { boolean, integer, pgTable, text, timestamp, uniqueIndex, index } from "drizzle-orm/pg-core";
 import { user } from "./auth-schema.js";
 
 export * from "./auth-schema.js";
@@ -30,6 +30,8 @@ export const pieces = pgTable(
     imageUrl: text("image_url").notNull(),
     status: text("status", { enum: ["available", "sold"] }).notNull().default("available"),
     notifiedAt: timestamp("notified_at"), // null = not yet included in a follower digest
+    shippingCents: integer("shipping_cents").notNull().default(0), // flat shipping the curator sets; 0 = free
+    reservedUntil: timestamp("reserved_until"), // held while a buyer is in checkout (one-of-a-kind pieces)
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [index("pieces_channel_idx").on(t.channelId)],
@@ -47,6 +49,34 @@ export const followers = pgTable(
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [uniqueIndex("followers_email_channel_uq").on(t.email, t.channelId), uniqueIndex("followers_token_uq").on(t.token)],
+);
+
+// A curator's Stripe Connect (Express) account. Money goes straight to them; we keep a fee.
+export const payoutAccounts = pgTable("payout_accounts", {
+  curatorId: text("curator_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  stripeAccountId: text("stripe_account_id").notNull(),
+  chargesEnabled: boolean("charges_enabled").notNull().default(false),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const orders = pgTable(
+  "orders",
+  {
+    id: text("id").primaryKey(),
+    pieceId: text("piece_id").notNull().references(() => pieces.id, { onDelete: "cascade" }),
+    curatorId: text("curator_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    pieceTitle: text("piece_title").notNull(),
+    buyerEmail: text("buyer_email"),
+    itemCents: integer("item_cents").notNull(),
+    shippingCents: integer("shipping_cents").notNull().default(0),
+    feeCents: integer("fee_cents").notNull().default(0),
+    stripeSessionId: text("stripe_session_id").notNull(),
+    shipTo: text("ship_to"), // buyer name + address as text, for the curator
+    status: text("status", { enum: ["pending", "paid", "expired"] }).notNull().default("pending"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    paidAt: timestamp("paid_at"),
+  },
+  (t) => [uniqueIndex("orders_session_uq").on(t.stripeSessionId), index("orders_piece_idx").on(t.pieceId)],
 );
 
 export const channelRelations = relations(channels, ({ many }) => ({ pieces: many(pieces) }));

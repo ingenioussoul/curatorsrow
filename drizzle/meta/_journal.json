@@ -15,6 +15,13 @@
       "when": 1797283743424,
       "tag": "0001_absent_hardball",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797288097933,
+      "tag": "0002_stripe_checkout",
+      "breakpoints": true
     }
   ]
 }

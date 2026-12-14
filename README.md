@@ -27,3 +27,14 @@ One digest per channel per day (default 5pm America/Chicago; set `DIGEST_HOUR` /
 
 ## Not built yet
 Stripe checkout, the invite agent, and a visual design pass.
+
+## Payments (Stripe Connect)
+
+Buyers check out on Stripe; the money goes to the curator's connected Stripe account and Curators Row keeps `PLATFORM_FEE_PERCENT` (default 25). Curators connect their bank once from `/me` ("Set up payouts"). Each piece has a flat shipping price (0 = free). One-of-a-kind: a piece is held for the 30-minute checkout window, then sold on payment or released on expiry.
+
+Railway variables (never commit these):
+- `STRIPE_SECRET_KEY` — test key first (`sk_test_…`), live key when ready
+- `STRIPE_WEBHOOK_SECRET` — from the webhook endpoint below
+- `PLATFORM_FEE_PERCENT` — optional
+
+In the Stripe dashboard: enable **Connect** (Express accounts), then add a webhook endpoint `https://curatorsrow.com/api/stripe/webhook` listening to `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.expired`. `/healthz` shows whether the key and secret are found.

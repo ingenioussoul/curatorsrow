@@ -6,13 +6,15 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { auth } from "./auth.js";
 import { db } from "./db/index.js";
-import { channels, followers, pieces, session, user } from "./db/schema.js";
+import { channels, followers, payoutAccounts, pieces, session, user } from "./db/schema.js";
 import { mailDiagnostics, sendMail } from "./mail.js";
 import { setupDatabase } from "./setup.js";
 import { runDigest, startDigestScheduler } from "./digest.js";
 import { SAMPLE_DOMAIN, addSample, removeSample, sampleStatus } from "./sample.js";
 import { IMG_PATH, deletePhoto, getPhoto, savePhoto, storageCheck, storageConfig, storageReady, thumbOf } from "./storage.js";
 import { esc, money, page } from "./views.js";
+import { payoutStatus, paymentsRouter, stripeWebhook } from "./payments.js";
+import { FEE_PERCENT, stripeReady, webhookReady } from "./stripe.js";
 
 import { BASE_URL } from "./config.js";
 const ADMINS = (process.env.ADMIN_EMAILS ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
@@ -20,11 +22,14 @@ const ADMINS = (process.env.ADMIN_EMAILS ?? "").split(",").map((s) => s.trim().t
 const app = express();
 app.set("trust proxy", 1); // behind Railway: req.ip is the visitor, not the proxy
 app.all("/api/auth/*splat", toNodeHandler(auth)); // before express.json()
+app.post("/api/stripe/webhook", express.raw({ type: "application/json" }), stripeWebhook); // raw body, before json
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
 const getUser = async (req: Request) =>
   (await auth.api.getSession({ headers: fromNodeHeaders(req.headers) }))?.user ?? null;
+
+app.use(paymentsRouter((req) => getUser(req)));
 
 const needCurator = async (req: Request, res: Response, next: NextFunction) => {
   const u = await getUser(req);
@@ -62,6 +67,7 @@ app.post("/api/channels/:id/pieces", needCurator, async (req, res) => {
   const b = z.object({
     title: z.string().min(1), description: z.string().optional(),
     priceCents: z.number().int().nonnegative().optional(),
+    shippingCents: z.number().int().min(0).max(1_000_000).optional(),
     imageUrl: z.union([z.url(), z.string().regex(IMG_PATH)]),
   }).parse(req.body);
   const [ch] = await db.select().from(channels)
@@ -154,7 +160,8 @@ app.get("/api/me", needCurator, async (_req, res) => {
     const [fc] = await db.select({ n: sql<number>`count(*)::int` }).from(followers).where(and(eq(followers.channelId, c.id), sql`${followers.confirmedAt} is not null`));
     out.push({ ...c, pieces: ps, followers: fc?.n ?? 0 });
   }
-  res.json({ id: u.id, name: u.name, email: u.email, isAdmin: ADMINS.includes(u.email.toLowerCase()), storageReady, channels: out });
+  const payouts = await payoutStatus(u.id);
+  res.json({ id: u.id, name: u.name, email: u.email, payouts, feePercent: FEE_PERCENT, isAdmin: ADMINS.includes(u.email.toLowerCase()), storageReady, channels: out });
 });
 
 app.patch("/api/me", needCurator, async (req, res) => {
@@ -171,9 +178,14 @@ const ownedPiece = async (pieceId: string, curatorId: string) => {
 };
 
 app.patch("/api/pieces/:id", needCurator, async (req, res) => {
-  const b = z.object({ status: z.enum(["available", "sold"]) }).parse(req.body);
+  const b = z.object({
+    status: z.enum(["available", "sold"]).optional(),
+    priceCents: z.number().int().nonnegative().nullable().optional(),
+    shippingCents: z.number().int().min(0).max(1_000_000).optional(),
+  }).parse(req.body);
   if (!(await ownedPiece(req.params.id, res.locals.user.id))) return void res.status(404).json({ error: "Piece not found" });
-  const [row] = await db.update(pieces).set({ status: b.status }).where(eq(pieces.id, req.params.id)).returning();
+  if (!Object.keys(b).length) return void res.status(400).json({ error: "Nothing to change" });
+  const [row] = await db.update(pieces).set(b).where(eq(pieces.id, req.params.id)).returning();
   res.json(row);
 });
 
@@ -196,6 +208,7 @@ app.get("/me", async (req, res) => {
     <div class="msg" style="border-top:1px solid var(--line)"><h1>New channel</h1>
       <form id="chForm" class="stack"><input name="title" placeholder="Channel title, e.g. Walnut &amp; Brass" required>
         <input name="description" placeholder="One line about it (optional)"><button>Create channel</button></form><p id="chOut"></p></div>
+    <div id="payouts"></div>
     <div id="channels"></div>
     <script>
     const h = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag);
@@ -211,13 +224,34 @@ app.get("/me", async (req, res) => {
     const thumb = (u) => (u.startsWith('/img/') && u.endsWith('.jpg')) ? u.slice(0, -4) + '-t.jpg' : u;
     let ME = { storageReady: false };
 
+    function priceText(p) {
+      if (p.status === 'sold') return 'Sold';
+      if (p.priceCents == null) return 'No price';
+      return money(p.priceCents) + (p.shippingCents ? ' + ' + money(p.shippingCents) + ' shipping' : ' · free shipping');
+    }
     function pieceRow(p, reload) {
+      const info = h('div', {}, h('b', {}, p.title), h('small', {}, priceText(p)));
+      const editBox = h('div', {});
+      const edit = () => {
+        const price = h('input', { type: 'number', min: '0', step: '0.01', placeholder: 'Price $', value: p.priceCents == null ? '' : String(p.priceCents / 100), inputmode: 'decimal' });
+        const ship = h('input', { type: 'number', min: '0', step: '0.01', placeholder: 'Shipping $ (0 = free)', value: String((p.shippingCents || 0) / 100), inputmode: 'decimal' });
+        const msg = h('small', {});
+        editBox.replaceChildren(h('div', { class: 'inline-edit' }, price, ship,
+          h('button', { onclick: async () => {
+            const pr = parseFloat(price.value), sh = parseFloat(ship.value || '0');
+            if (isNaN(pr) || isNaN(sh) || pr < 0 || sh < 0) { msg.textContent = 'Enter a price and a shipping amount.'; return; }
+            try { await api('PATCH', '/api/pieces/' + p.id, { priceCents: Math.round(pr * 100), shippingCents: Math.round(sh * 100) }); reload(); }
+            catch (err) { msg.textContent = err.message; } } }, 'Save'),
+          h('button', { class: 'ghost', onclick: () => editBox.replaceChildren() }, 'Cancel')), msg);
+      };
       return h('div', { class: 'prow' },
         h('img', { src: thumb(p.imageUrl), alt: '' }),
-        h('div', {}, h('b', {}, p.title), h('small', {}, p.status === 'sold' ? 'Sold' : money(p.priceCents) || 'No price')),
+        info,
         h('div', { class: 'acts' },
+          h('button', { class: 'ghost', onclick: edit }, 'Price & shipping'),
           h('button', { class: 'ghost', onclick: async () => { await api('PATCH', '/api/pieces/' + p.id, { status: p.status === 'sold' ? 'available' : 'sold' }); reload(); } }, p.status === 'sold' ? 'Mark available' : 'Mark sold'),
-          h('button', { class: 'ghost', onclick: async () => { if (confirm('Delete "' + p.title + '"?')) { await api('DELETE', '/api/pieces/' + p.id); reload(); } } }, 'Delete')));
+          h('button', { class: 'ghost', onclick: async () => { if (confirm('Delete "' + p.title + '"?')) { await api('DELETE', '/api/pieces/' + p.id); reload(); } } }, 'Delete')),
+        h('div', { class: 'edit-slot' }, editBox));
     }
 
     function addPieceForm(ch, reload) {
@@ -227,7 +261,7 @@ app.get("/me", async (req, res) => {
         const f = file.files[0]; if (!f) return; preview.src = URL.createObjectURL(f); preview.hidden = false; } });
       const f = h('form', { class: 'stack', onsubmit: async (e) => {
         e.preventDefault(); const d = new FormData(f); const btn = f.querySelector('button'); btn.disabled = true;
-        const price = parseFloat(d.get('price'));
+        const price = parseFloat(d.get('price')); const ship = parseFloat(d.get('shipping'));
         try {
           let imageUrl = d.get('imageUrl');
           if (ME.storageReady) {
@@ -238,7 +272,7 @@ app.get("/me", async (req, res) => {
           }
           out.textContent = 'Saving…';
           await api('POST', '/api/channels/' + ch.id + '/pieces', { title: d.get('title'), imageUrl,
-            description: d.get('description') || undefined, priceCents: isNaN(price) ? undefined : Math.round(price * 100) });
+            description: d.get('description') || undefined, priceCents: isNaN(price) ? undefined : Math.round(price * 100), shippingCents: isNaN(ship) ? 0 : Math.round(ship * 100) });
           reload();
         } catch (err) { out.textContent = err.message; btn.disabled = false; }
       } },
@@ -246,6 +280,7 @@ app.get("/me", async (req, res) => {
         ME.storageReady ? file : h('input', { name: 'imageUrl', type: 'url', placeholder: 'Photo link (https://…)', required: '' }),
         ME.storageReady ? preview : null,
         h('input', { name: 'price', type: 'number', min: '0', step: '0.01', placeholder: 'Price in dollars (optional)', inputmode: 'decimal' }),
+        h('input', { name: 'shipping', type: 'number', min: '0', step: '0.01', placeholder: 'Shipping in dollars (0 or blank = free)', inputmode: 'decimal' }),
         h('input', { name: 'description', placeholder: 'Details (optional)' }),
         h('button', {}, 'Add piece'), out);
       return h('details', {}, h('summary', {}, '+ Add a piece'), f);
@@ -281,9 +316,25 @@ app.get("/me", async (req, res) => {
       show(); return box;
     }
 
+    function renderPayouts(me) {
+      const box = document.getElementById('payouts'); box.replaceChildren();
+      const pay = me.payouts || {};
+      if (!pay.enabled) return;
+      const keep = 100 - me.feePercent;
+      if (pay.ready) {
+        box.append(h('div', { class: 'msg', style: 'padding-top:0' }, h('small', {}, 'Payouts connected. Buyers can check out your pieces and you keep ' + keep + '% of each sale. Shipping is yours to send.')));
+        return;
+      }
+      box.append(h('div', { class: 'msg', style: 'border-top:1px solid var(--line)' },
+        h('h1', {}, pay.connected ? 'Finish your payout setup' : 'Get paid for your pieces'),
+        h('p', {}, 'Connect your bank through Stripe, about five minutes. Buyers can check out your pieces once this is done. You keep ' + keep + '% of each sale and it goes straight to you.'),
+        h('form', { action: '/connect/start', method: 'get', style: 'margin-top:12px' }, h('button', {}, pay.connected ? 'Finish setup' : 'Set up payouts'))));
+    }
+
     async function render() {
       const me = await api('GET', '/api/me'); ME = me;
       document.getElementById('nameInput').value = me.name;
+      renderPayouts(me);
       const root = document.getElementById('channels'); root.replaceChildren();
       if (!me.channels.length) root.append(h('div', { class: 'msg' }, h('small', {}, 'No channels yet. Create your first one above.')));
       for (const ch of me.channels) {
@@ -321,10 +372,11 @@ const tooMany = (ip: string) => { // 5 messages per visitor per hour
 const loadPiece = async (id: string) => {
   const [row] = await db.select({
     id: pieces.id, title: pieces.title, description: pieces.description, priceCents: pieces.priceCents,
-    imageUrl: pieces.imageUrl, status: pieces.status,
+    imageUrl: pieces.imageUrl, status: pieces.status, shippingCents: pieces.shippingCents, reservedUntil: pieces.reservedUntil,
+    payReady: payoutAccounts.chargesEnabled,
     channelId: channels.id, channelTitle: channels.title, channelSlug: channels.slug,
     curatorName: user.name, curatorEmail: user.email,
-  }).from(pieces).innerJoin(channels, eq(channels.id, pieces.channelId)).innerJoin(user, eq(user.id, channels.curatorId)).where(eq(pieces.id, id));
+  }).from(pieces).innerJoin(channels, eq(channels.id, pieces.channelId)).innerJoin(user, eq(user.id, channels.curatorId)).leftJoin(payoutAccounts, eq(payoutAccounts.curatorId, channels.curatorId)).where(eq(pieces.id, id));
   return row ?? null;
 };
 
@@ -334,7 +386,14 @@ app.get("/p/:id", async (req, res) => {
   const others = await db.select().from(pieces).where(eq(pieces.channelId, p.channelId)).orderBy(desc(pieces.createdAt));
   const more = others.filter((o) => o.id !== p.id).slice(0, 4).map((o) =>
     `<a class="card ${o.status}" href="/p/${esc(o.id)}"><img src="${esc(thumbOf(o.imageUrl))}" alt="${esc(o.title)}" loading="lazy"><b>${esc(o.title)}</b><span>${o.status === "sold" ? "Sold" : esc(money(o.priceCents))}</span></a>`).join("");
-  const price = p.status === "sold" ? `<p class="price sold">Sold</p>` : p.priceCents != null ? `<p class="price">${esc(money(p.priceCents))}</p>` : "";
+  const canBuy = stripeReady && p.status === "available" && !!p.payReady && (p.priceCents ?? 0) >= 50 && !p.curatorEmail.endsWith("@" + SAMPLE_DOMAIN);
+  const held = !!p.reservedUntil && new Date(p.reservedUntil) > new Date();
+  const shipLine = p.priceCents != null ? (p.shippingCents ? `<small>+ ${esc(money(p.shippingCents))} shipping</small>` : `<small>Free shipping</small>`) : "";
+  const price = p.status === "sold" ? `<p class="price sold">Sold</p>` : p.priceCents != null ? `<p class="price">${esc(money(p.priceCents))}</p>${shipLine}` : "";
+  const buy = !canBuy ? "" : held
+    ? `<p class="held">Someone is checking out with this piece right now. If they don't finish, it will be available again shortly.</p>`
+    : `<div class="buy"><button id="buyBtn" type="button">Buy now</button><p id="buyOut"></p></div>`;
+  const paid = req.query.paid === "1" ? `<div class="thanks">Thank you. Your payment is in and a receipt is on its way to your email. ${esc(p.curatorName)} will ship this to you.</div>` : "";
   const ask = p.status === "sold"
     ? `<div class="ask"><h2>This piece has sold</h2><p>Follow <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a> to hear when ${esc(p.curatorName)} adds new pieces.</p></div>`
     : `<div class="ask"><h2>Ask about this piece</h2>
@@ -347,7 +406,7 @@ app.get("/p/:id", async (req, res) => {
     <header><h1 class="line"><a href="/c/${esc(p.channelSlug)}" style="text-decoration:none">${esc(p.channelTitle)}</a> <span class="soft">by ${esc(p.curatorName)}</span></h1><nav><a href="/c/${esc(p.channelSlug)}">← Back to channel</a></nav></header>
     <div class="detail">
       <div class="figure"><img src="${esc(p.imageUrl)}" alt="${esc(p.title)}"></div>
-      <div class="info"><h1>${esc(p.title)}</h1>${price}
+      <div class="info">${paid}<h1>${esc(p.title)}</h1>${price}${buy}
         ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ""}
         <p class="from">From <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a>, collected by ${esc(p.curatorName)}.</p>
         ${ask}</div>
@@ -355,6 +414,16 @@ app.get("/p/:id", async (req, res) => {
     ${more ? `<div class="more"><h2>More from ${esc(p.channelTitle)}</h2><div class="grid">${more}</div></div>` : ""}
     <script>
     const CURATOR = ${JSON.stringify(p.curatorName).replace(/</g, "\\u003c")}, PIECE = ${JSON.stringify(p.id)};
+    const buyBtn = document.getElementById('buyBtn');
+    if (buyBtn) buyBtn.addEventListener('click', async () => {
+      const out = document.getElementById('buyOut'); buyBtn.disabled = true; out.textContent = 'Taking you to checkout…';
+      try {
+        const r = await fetch('/api/pieces/' + PIECE + '/checkout', { method: 'POST' });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.url) throw new Error(j.error || 'Could not start checkout');
+        location.href = j.url;
+      } catch (err) { out.textContent = err.message; buyBtn.disabled = false; }
+    });
     const f = document.getElementById('ask');
     if (f) f.addEventListener('submit', async (e) => {
       e.preventDefault(); const out = document.getElementById('askOut'); const btn = f.querySelector('button'); btn.disabled = true; out.textContent = 'Sending…';
@@ -420,6 +489,7 @@ app.get("/healthz", async (_req, res) => {
   } catch (e) { out.error = (e as Error).message.slice(0, 120); }
   out.mail = await mailDiagnostics();
   out.storage = { found: storageConfig(), bucket: await storageCheck() };
+  out.stripe = { key: stripeReady, webhookSecret: webhookReady, feePercent: FEE_PERCENT };
   res.status(out.db && out.migrated ? 200 : 503).json(out);
 });
 
