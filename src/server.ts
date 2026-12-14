@@ -9,6 +9,7 @@ import { db } from "./db/index.js";
 import { channels, followers, pieces, session, user } from "./db/schema.js";
 import { mailDiagnostics, sendMail } from "./mail.js";
 import { setupDatabase } from "./setup.js";
+import { runDigest, startDigestScheduler } from "./digest.js";
 import { IMG_PATH, deletePhoto, getPhoto, savePhoto, storageCheck, storageConfig, storageReady, thumbOf } from "./storage.js";
 import { esc, money, page } from "./views.js";
 
@@ -104,9 +105,8 @@ app.post("/follow", async (req, res) => {
   const email = b.email.toLowerCase();
   const [ch] = await db.select().from(channels).where(eq(channels.id, b.channelId));
   if (!ch) return void res.status(404).send(page("Not found", `<div class="msg">No such channel.</div>`));
-  const token = randomBytes(24).toString("hex");
-  const [row] = await db.insert(followers).values({ id: randomUUID(), email, channelId: ch.id, token })
-    .onConflictDoUpdate({ target: [followers.email, followers.channelId], set: { token } }).returning();
+  await db.insert(followers).values({ id: randomUUID(), email, channelId: ch.id, token: randomBytes(24).toString("hex") }).onConflictDoNothing();
+  const [row] = await db.select().from(followers).where(and(eq(followers.email, email), eq(followers.channelId, ch.id)));
   const link = `${BASE_URL}/follow/confirm?token=${row.token}`;
   await sendMail(email, `Confirm: follow ${ch.title}`, `<p>One click to follow <b>${esc(ch.title)}</b> on Curators Row. You'll get an email when new pieces arrive.</p><p><a href="${link}">${link}</a></p>`);
   res.send(page("Check your email", `<div class="msg">Check your email to confirm.</div>`));
@@ -254,6 +254,25 @@ app.get("/me", async (req, res) => {
     </script>`, "narrow"));
 });
 
+// --- Unsubscribe: GET shows a button (mail scanners can't unsubscribe people by prefetching);
+// POST does it, and also serves one-click unsubscribe from Gmail/Apple Mail. ---
+app.get("/unsubscribe", async (req, res) => {
+  const token = String(req.query.token ?? "");
+  const [row] = await db.select({ title: channels.title }).from(followers)
+    .innerJoin(channels, eq(channels.id, followers.channelId)).where(eq(followers.token, token));
+  if (!row) return void res.send(page("Unsubscribed", `<div class="msg">You're not subscribed to this channel.</div>`));
+  res.send(page("Unsubscribe", `<div class="msg"><h1>Unsubscribe from ${esc(row.title)}?</h1>
+    <form method="post" action="/unsubscribe?token=${esc(token)}"><button>Yes, unsubscribe</button></form></div>`));
+});
+app.post("/unsubscribe", async (req, res) => {
+  const token = String(req.query.token ?? req.body?.token ?? "");
+  if (token) await db.delete(followers).where(eq(followers.token, token));
+  res.send(page("Unsubscribed", `<div class="msg">You've been unsubscribed. No more emails from that channel.</div>`));
+});
+
+// Admin: send the digest now (useful for testing and after a long pause).
+app.post("/api/admin/digest", needAdmin, async (_req, res) => res.json(await runDigest()));
+
 // Health: DB reachable and migrated? Safe to expose (no data).
 app.get("/healthz", async (_req, res) => {
   const out: Record<string, unknown> = { app: true, db: false, migrated: false, adminRowExists: false };
@@ -312,6 +331,7 @@ app.get("/admin", async (req, res) => {
   res.send(page("Admin — Curators Row", `
     <header><div><h1>Curators Row · Admin</h1><p>Signed in as ${esc(u.email)}</p></div><nav><a href="/me">My channels</a></nav></header>
     <div class="msg"><h1>Invite a curator</h1>
+      <p><button id="digest" class="ghost">Send today's follower digest now</button></p>
       <form id="inv" class="follow"><input name="name" placeholder="name" required><input type="email" name="email" placeholder="email" required><button>Send invite</button></form>
       <p id="out"></p></div>
     <div class="rows">${list || `<div class="row"><small>No curators yet.</small></div>`}</div>
@@ -328,6 +348,10 @@ app.get("/admin", async (req, res) => {
       e.preventDefault(); const f = new FormData(e.target);
       if (await invite(f.get('name'), f.get('email'))) setTimeout(() => location.reload(), 900);
     });
+    document.getElementById('digest').addEventListener('click', async () => {
+      out.textContent = 'Sending…'; const r = await fetch('/api/admin/digest', { method: 'POST' }); const j = await r.json().catch(() => ({}));
+      out.textContent = r.ok ? 'Digest: ' + j.pieces + ' new piece(s) in ' + j.channels + ' channel(s), ' + j.emails + ' email(s) sent' + (j.failed ? ', ' + j.failed + ' failed' : '') : (j.error || 'Failed');
+    });
     document.querySelectorAll('.resend').forEach((b) => b.addEventListener('click', () => invite(b.dataset.name, b.dataset.email)));
     </script>`, "narrow"));
 });
@@ -343,3 +367,4 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
 const port = Number(process.env.PORT ?? 3000);
 await setupDatabase(ADMINS);
 app.listen(port, () => console.log(`Curators Row on :${port}`));
+startDigestScheduler();

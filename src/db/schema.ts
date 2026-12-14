@@ -29,6 +29,7 @@ export const pieces = pgTable(
     priceCents: integer("price_cents"),
     imageUrl: text("image_url").notNull(),
     status: text("status", { enum: ["available", "sold"] }).notNull().default("available"),
+    notifiedAt: timestamp("notified_at"), // null = not yet included in a follower digest
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [index("pieces_channel_idx").on(t.channelId)],
