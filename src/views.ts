@@ -37,7 +37,7 @@ form.stack{display:flex;flex-direction:column;gap:10px;max-width:440px}
 .card img,.mini img,.mini i,.buy{margin:18px 0 6px}.buy button{padding:9px 28px;height:42px;font-size:16px}.held{font-style:italic}.thanks{background:var(--mat);padding:14px 18px;border-radius:12px;margin-bottom:18px}.price+small{display:block;margin-top:-2px}
 .detail .figure{border-radius:18px}.card img,.mini img{box-sizing:border-box}
 @supports(corner-shape:squircle){button,input,textarea,.menu-panel,.menu-panel a,.card img,.mini img,.mini i,.detail .figure{corner-shape:squircle;border-radius:calc(var(--r,14px)*1.6)}.card img,.mini img,.mini i,.detail .figure,.menu-panel{--r:18px}input,textarea,.menu-panel a{--r:12px}}
-header.intro{padding:10px 0 20px}header.intro p{font-size:19px;max-width:none;margin:0}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+header.intro{padding:10px 0 20px}header.intro p{font-size:15px;font-style:italic;max-width:none;margin:0}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .msg{padding:30px 0}.msg h1{font-size:19px;margin-bottom:10px}
 .rows{border-top:1px solid var(--line)}.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .chan{border-top:1px solid var(--line);padding:6px 0 12px}
