@@ -49,7 +49,7 @@ body{overflow-x:clip}
 .wall-in{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-right:-1px}
 .tile{display:flex;flex-direction:column;text-decoration:none;color:var(--ink);border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:24px 26px 26px;transition:background .2s}
 .tile:hover{background:#ece9d6;color:var(--ink)}
-.tile-img{aspect-ratio:1;min-height:0;padding:9%;display:block;margin-bottom:16px}.tile img{width:100%;height:100%;object-fit:contain;display:block}
+.tile-img{aspect-ratio:3/4;min-height:0;padding:0;display:block;margin-bottom:18px}.tile img{width:100%;height:100%;object-fit:contain;display:block}
 .tile b,.tile span{font-family:var(--sans)}.tile b{font-size:17px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;line-height:1.25;margin-top:auto}
 .tile span{font-size:15px;color:var(--muted);margin-top:2px}.tile.sold img{opacity:.45}.tile.none{min-height:200px;justify-content:flex-end}
 header.bare{border-bottom:0}.wall-head{font:700 15px var(--sans);letter-spacing:.08em;text-transform:uppercase;margin:0;padding:48px 0 18px;color:var(--ink)}
