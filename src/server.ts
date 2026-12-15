@@ -579,7 +579,7 @@ app.get("/admin", async (req, res) => {
       <form id="inv" class="inline"><input name="name" placeholder="Name" required><input type="email" name="email" placeholder="Email" required><button>Send invite</button></form>
       <p id="out"></p></div>
     <div class="curs">${list || `<div class="cur"><small>No curators yet.</small></div>`}</div>
-    <div class="msg" style="border-top:1px solid var(--line)"><h1>Sales</h1><p>Every order across curators. Refunds always go back to the buyer in full.</p><div id="sales"></div></div>
+    <div class="msg" style="border-top:1px solid var(--line)"><h1>Sales</h1><p>Every order across curators. Refund all of it or just part; the buyer always gets the money back.</p><div id="sales"></div></div>
     <div class="msg"><h1>Tools</h1>
       <div class="acts left"><button id="digest" class="ghost">Send follower digest now</button><button id="sampleAdd" class="ghost">Add sample data</button><button id="sampleDel" class="ghost">Remove sample data</button></div>
       <p id="tout"></p><small id="sampleInfo"></small></div>
@@ -621,23 +621,30 @@ app.get("/admin", async (req, res) => {
     const money = (c) => '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0 });
     const day = (d) => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     function refundPanel(o, slot) {
-      const total = o.itemCents + o.shippingCents, name = 'mode' + o.id;
+      const total = o.itemCents + o.shippingCents, left = total - (o.refundedCents || 0), name = 'mode' + o.id;
       const absorb = h('input', { type: 'radio', name, value: 'absorb', checked: '' });
       const recover = h('input', { type: 'radio', name, value: 'recover' });
+      const amount = h('input', { type: 'number', min: '0.01', step: '0.01', max: String(left / 100), value: String(left / 100), inputmode: 'decimal' });
       const relist = h('input', { type: 'checkbox' }); relist.checked = !o.shippedAt;
+      const relistRow = h('label', {}, relist, ' Put the piece back on sale');
       const note = h('input', { placeholder: 'Reason (optional, included in the emails)', maxlength: '300' });
       const msg = h('small', {});
+      const cents = () => Math.round(parseFloat(amount.value || '0') * 100);
       const go = h('button', { onclick: async () => {
-        if (!confirm('Refund ' + money(total) + ' to ' + (o.buyerEmail || 'the buyer') + '? This cannot be undone.')) return;
+        const c = cents();
+        if (!(c >= 1 && c <= left)) { msg.textContent = 'Enter an amount from $0.01 up to ' + money(left) + '.'; return; }
+        if (!confirm('Refund ' + money(c) + ' to ' + (o.buyerEmail || 'the buyer') + '? This cannot be undone.')) return;
         go.disabled = true; msg.textContent = 'Refunding…';
         const mode = recover.checked ? 'recover' : 'absorb';
-        const { ok, j } = await call('POST', '/api/admin/orders/' + o.id + '/refund', { mode, relist: relist.checked, note: note.value || undefined });
+        const { ok, j } = await call('POST', '/api/admin/orders/' + o.id + '/refund', { mode, amountCents: c, relist: relist.checked, note: note.value || undefined });
         if (ok) { loadSales(); } else { msg.textContent = j.error || 'Failed'; go.disabled = false; }
-      } }, 'Refund ' + money(total));
+      } }, 'Refund ' + money(left));
+      amount.addEventListener('input', () => { const c = cents(); go.textContent = 'Refund ' + (c >= 1 ? money(c) : ''); relistRow.style.display = c === left ? '' : 'none'; });
       slot.replaceChildren(h('div', { class: 'refund' },
+        h('label', {}, 'Amount to refund (up to ' + money(left) + ')'), amount,
         h('label', {}, absorb, ' I will absorb the cost. The curator keeps their payout.'),
         h('label', {}, recover, ' Recover it from the curator. It comes out of their Stripe balance.'),
-        h('label', {}, relist, ' Put the piece back on sale'),
+        relistRow,
         note, h('div', { class: 'acts left' }, go, h('button', { class: 'ghost', onclick: () => slot.replaceChildren() }, 'Cancel')), msg));
     }
     async function loadSales() {
@@ -646,7 +653,8 @@ app.get("/admin", async (req, res) => {
       if (!j.orders || !j.orders.length) { root.append(h('small', {}, 'No sales yet.')); return; }
       for (const o of j.orders) {
         const total = o.itemCents + o.shippingCents; const slot = h('div', {});
-        const status = o.status === 'refunded' ? 'Refunded ' + day(o.refundedAt) + (o.refundMode === 'recover' ? ' (recovered from curator)' : ' (absorbed)') : (o.shippedAt ? 'Shipped' : 'Paid, not shipped');
+        const how = o.refundMode === 'recover' ? ' (recovered from curator)' : ' (absorbed)';
+        const status = o.status === 'refunded' ? 'Refunded ' + day(o.refundedAt) + how : (o.refundedCents ? 'Partly refunded ' + money(o.refundedCents) + how + ', ' + (o.shippedAt ? 'shipped' : 'not shipped') : (o.shippedAt ? 'Shipped' : 'Paid, not shipped'));
         root.append(h('div', { class: 'sale' },
           h('div', {}, h('b', {}, o.title), h('small', {}, day(o.paidAt) + ' · ' + o.curator + ' to ' + (o.buyerEmail || 'buyer')), h('small', {}, money(total) + ' · ' + status)),
           o.status === 'paid' ? h('button', { class: 'ghost', onclick: () => refundPanel(o, slot) }, 'Refund') : null, slot));

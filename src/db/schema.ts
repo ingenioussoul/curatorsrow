@@ -78,6 +78,7 @@ export const orders = pgTable(
     shippedAt: timestamp("shipped_at"),
     tracking: text("tracking"), // carrier + number, free text, shown to the buyer
     stripePaymentIntent: text("stripe_payment_intent"),
+    refundedCents: integer("refunded_cents").notNull().default(0), // running total; the order is "refunded" once it reaches the full amount
     refundedAt: timestamp("refunded_at"),
     refundMode: text("refund_mode", { enum: ["absorb", "recover"] }), // who bore the cost
     refundNote: text("refund_note"),

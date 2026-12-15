@@ -67,7 +67,7 @@ export const paymentsRouter = (getUser: GetUser, isAdmin: (email: string) => boo
       id: orders.id, pieceId: orders.pieceId, title: orders.pieceTitle, imageUrl: pieces.imageUrl, buyerEmail: orders.buyerEmail,
       itemCents: orders.itemCents, shippingCents: orders.shippingCents, feeCents: orders.feeCents,
       shipTo: orders.shipTo, paidAt: orders.paidAt, shippedAt: orders.shippedAt, tracking: orders.tracking,
-      status: orders.status, refundedAt: orders.refundedAt,
+      status: orders.status, refundedAt: orders.refundedAt, refundedCents: orders.refundedCents,
     }).from(orders).innerJoin(pieces, eq(pieces.id, orders.pieceId))
       .where(and(eq(orders.curatorId, u.id), inArray(orders.status, ["paid", "refunded"]))).orderBy(desc(orders.paidAt));
     res.json({ orders: rows });
@@ -137,7 +137,8 @@ export const paymentsRouter = (getUser: GetUser, isAdmin: (email: string) => boo
             h('b', {}, o.title),
             h('small', {}, 'Sold ' + day(o.paidAt) + (o.buyerEmail ? ' to ' + o.buyerEmail : '')),
             h('div', { class: 'addr' }, o.shipTo || 'No address on file'),
-            h('small', {}, 'Total ' + money(total) + ' · Your payout ' + money(payout))),
+            h('small', {}, 'Total ' + money(total) + ' · Your payout ' + money(payout)),
+            o.refundedCents && o.status !== 'refunded' ? h('small', {}, 'Partly refunded: ' + money(o.refundedCents) + ' went back to the buyer') : null),
           act);
       }
       async function load() {
@@ -162,24 +163,36 @@ export const paymentsRouter = (getUser: GetUser, isAdmin: (email: string) => boo
     const rows = await db.select({
       id: orders.id, pieceId: orders.pieceId, title: orders.pieceTitle, buyerEmail: orders.buyerEmail, curator: user.name,
       itemCents: orders.itemCents, shippingCents: orders.shippingCents, feeCents: orders.feeCents,
-      status: orders.status, paidAt: orders.paidAt, shippedAt: orders.shippedAt, refundedAt: orders.refundedAt, refundMode: orders.refundMode,
+      status: orders.status, paidAt: orders.paidAt, shippedAt: orders.shippedAt, refundedAt: orders.refundedAt, refundMode: orders.refundMode, refundedCents: orders.refundedCents,
     }).from(orders).innerJoin(user, eq(user.id, orders.curatorId))
       .where(and(inArray(orders.status, ["paid", "refunded"]), sql`${user.email} not like ${"%@" + SAMPLE_DOMAIN}`)).orderBy(desc(orders.paidAt));
     res.json({ orders: rows });
   });
 
-  // Full refund to the buyer, always. `absorb`: Curators Row pays it from its own balance and the curator keeps
-  // their payout. `recover`: the curator's share is pulled back from their Stripe balance (reverse_transfer).
+  // Refund the buyer, in full or in part (several partial refunds are fine until the order total is reached).
+  // `absorb`: Curators Row pays it from its own balance and the curator keeps their payout.
+  // `recover`: the curator's share is pulled back from their Stripe balance (reverse_transfer).
   r.post("/api/admin/orders/:id/refund", async (req, res) => {
     const u = await getUser(req);
     if (!u || !isAdmin(u.email)) return void res.status(403).json({ error: "Admins only" });
     if (!stripeReady) return void res.status(503).json({ error: "Stripe isn't switched on." });
-    const b = z.object({ mode: z.enum(["absorb", "recover"]), relist: z.boolean().optional(), note: z.string().trim().max(300).optional() }).parse(req.body ?? {});
-    // Claim the order first so a double click can't refund twice.
-    const [o] = await db.update(orders).set({ status: "refunded", refundedAt: new Date(), refundMode: b.mode, refundNote: b.note || null })
-      .where(and(eq(orders.id, req.params.id), eq(orders.status, "paid"))).returning();
-    if (!o) return void res.status(409).json({ error: "This order isn't refundable (already refunded, or not paid)." });
-    const undo = () => db.update(orders).set({ status: "paid", refundedAt: null, refundMode: null, refundNote: null }).where(eq(orders.id, o.id));
+    const b = z.object({
+      mode: z.enum(["absorb", "recover"]), amountCents: z.number().int().positive().optional(),
+      relist: z.boolean().optional(), note: z.string().trim().max(300).optional(),
+    }).parse(req.body ?? {});
+    const [cur] = await db.select().from(orders).where(and(eq(orders.id, req.params.id), eq(orders.status, "paid")));
+    if (!cur) return void res.status(409).json({ error: "This order isn't refundable (already fully refunded, or not paid)." });
+    const total = cur.itemCents + cur.shippingCents, remaining = total - cur.refundedCents;
+    const amount = b.amountCents ?? remaining;
+    if (amount < 1 || amount > remaining) return void res.status(400).json({ error: `Enter an amount between $0.01 and ${money(remaining)}.` });
+    // Claim the amount atomically so a double click or two admins can't refund more than was paid.
+    const full = amount === remaining;
+    const [o] = await db.update(orders).set({
+      refundedCents: sql`${orders.refundedCents} + ${amount}`, refundMode: b.mode, refundNote: b.note || null, refundedAt: new Date(),
+      ...(full ? { status: "refunded" as const } : {}),
+    }).where(and(eq(orders.id, cur.id), eq(orders.status, "paid"), sql`${orders.refundedCents} + ${amount} <= ${total}`)).returning();
+    if (!o) return void res.status(409).json({ error: "This order was just refunded. Reload and check the amount left." });
+    const undo = () => db.update(orders).set({ refundedCents: sql`${orders.refundedCents} - ${amount}`, status: "paid", refundedAt: cur.refundedAt, refundMode: cur.refundMode, refundNote: cur.refundNote }).where(eq(orders.id, o.id));
     try {
       let pi = o.stripePaymentIntent;
       if (!pi) { // orders paid before we stored it
@@ -188,34 +201,37 @@ export const paymentsRouter = (getUser: GetUser, isAdmin: (email: string) => boo
         if (pi) await db.update(orders).set({ stripePaymentIntent: pi }).where(eq(orders.id, o.id));
       }
       if (!pi) throw new Error("No payment found for this order in Stripe.");
-      await stripe.refunds.create({ payment_intent: pi, ...(b.mode === "recover" ? { reverse_transfer: true } : {}), metadata: { orderId: o.id, mode: b.mode } },
-        { idempotencyKey: `refund-${o.id}-${b.mode}` });
+      await stripe.refunds.create({ payment_intent: pi, amount, ...(b.mode === "recover" ? { reverse_transfer: true } : {}), metadata: { orderId: o.id, mode: b.mode } },
+        { idempotencyKey: `refund-${o.id}-${b.mode}-${amount}-${cur.refundedCents}` });
     } catch (e) {
       await undo();
       const msg = (e as Error).message;
       console.error("[stripe] refund failed:", msg);
       return void res.status(502).json({ error: b.mode === "recover" ? `Stripe couldn't pull it back from the curator: ${msg}. You can refund again and absorb it instead.` : `Stripe refused the refund: ${msg}` });
     }
-    const relist = b.relist ?? !o.shippedAt;
+    const relist = full && (b.relist ?? !o.shippedAt);
     if (relist) await db.update(pieces).set({ status: "available", reservedUntil: null }).where(eq(pieces.id, o.pieceId));
-    const total = o.itemCents + o.shippingCents;
     const [c] = await db.select({ email: user.email, name: user.name }).from(user).where(eq(user.id, o.curatorId));
+    const left = total - o.refundedCents;
+    const what = full ? "refunded" : "partly refunded";
     try {
       if (o.buyerEmail) await sendMail(o.buyerEmail, `Refund: ${o.pieceTitle}`, emailShell({
-        preview: `${money(total)} is on its way back to you.`, heading: "Your refund is on its way", sub: o.pieceTitle,
-        body: summary([["Refunded", money(total)]], true) + para("The full amount goes back to the card you paid with. Banks usually take 5 to 10 business days to show it.") + (b.note ? para(esc(b.note)) : ""),
+        preview: `${money(amount)} is on its way back to you.`, heading: full ? "Your refund is on its way" : "A partial refund is on its way", sub: o.pieceTitle,
+        body: summary([["Refunded", money(amount)], ...(full ? [] : [["Order total", money(total)] as [string, string]])], true)
+          + para("This goes back to the card you paid with. Banks usually take 5 to 10 business days to show it.") + (b.note ? para(esc(b.note)) : ""),
         footer: "Questions? Reply to this email.",
-      }), { replyTo: undefined });
+      }));
       if (c && !c.email.endsWith("@" + SAMPLE_DOMAIN)) await sendMail(c.email, `Refunded: ${o.pieceTitle}`, emailShell({
-        preview: `${o.pieceTitle} was refunded to the buyer.`, heading: `${o.pieceTitle} was refunded`, sub: "Order cancelled",
+        preview: `${o.pieceTitle} was ${what}.`, heading: full ? `${o.pieceTitle} was refunded` : `Part of ${o.pieceTitle} was refunded`, sub: full ? "Order cancelled" : "The order still stands",
         body: para(b.mode === "recover"
-          ? `The buyer was refunded ${esc(money(total))}. Your share of the sale was returned from your Stripe balance.`
-          : `The buyer was refunded ${esc(money(total))}. <b>Curators Row covered the cost</b>, so your payout is unchanged.`)
+          ? `The buyer was refunded ${esc(money(amount))}. Your share of that was returned from your Stripe balance.`
+          : `The buyer was refunded ${esc(money(amount))}. <b>Curators Row covered the cost</b>, so your payout is unchanged.`)
+          + (full ? "" : para(`The order total was ${esc(money(total))}; ${esc(money(left))} of it still stands. Please still ship the piece.`))
           + (b.note ? para(`Note: ${esc(b.note)}`) : "") + (relist ? para("The piece is back on sale.") : ""),
         footer: "Questions about this refund? Reply to this email.",
       }), { replyTo: u.email });
     } catch (e) { console.error("[refund] email failed:", (e as Error).message); }
-    res.json({ ok: true, relisted: relist });
+    res.json({ ok: true, relisted: relist, refundedCents: o.refundedCents, remainingCents: left });
   });
 
   // Buyer -> Stripe Checkout. One-of-a-kind: the piece is held for the checkout window.
