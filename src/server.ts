@@ -12,7 +12,7 @@ import { setupDatabase } from "./setup.js";
 import { runDigest, startDigestScheduler } from "./digest.js";
 import { SAMPLE_DOMAIN, addSample, removeSample, sampleStatus } from "./sample.js";
 import { IMG_PATH, deletePhoto, getPhoto, savePhoto, storageCheck, storageConfig, storageReady, thumbOf } from "./storage.js";
-import { CLIENT_JS, esc, money, page } from "./views.js";
+import { CLIENT_JS, esc, money, page, tile, wall } from "./views.js";
 import { button, emailShell, p as para } from "./emailTemplate.js";
 import { privacyPage, refundsPage, termsPage } from "./policies.js";
 import { payoutStatus, paymentsRouter, stripeWebhook } from "./payments.js";
@@ -114,11 +114,11 @@ app.get("/c/:slug", async (req, res) => {
   if (!ch) return void res.status(404).send(page("Not found", `<div class="msg">No such channel.</div>`));
   const [curator] = await db.select({ name: user.name }).from(user).where(eq(user.id, ch.curatorId));
   const items = await db.select().from(pieces).where(eq(pieces.channelId, ch.id)).orderBy(desc(pieces.createdAt));
-  const cards = items.map((p) => `<a class="card ${p.status}" href="/p/${esc(p.id)}"><img src="${esc(thumbOf(p.imageUrl))}" alt="${esc(p.title)}" loading="lazy"><b>${esc(p.title)}</b><span>${p.status === "sold" ? "Sold" : esc(money(p.priceCents))}</span></a>`).join("");
+  const cards = items.map((p) => tile(`/p/${p.id}`, thumbOf(p.imageUrl), p.title, p.status === "sold" ? "Sold" : money(p.priceCents), p.status)).join("");
   res.send(page(`${ch.title} — Curators Row`, `
-    <header><h1 class="line"><span>${esc(ch.title)}</span> <span class="soft">by ${esc(curator?.name ?? "")}</span>${ch.description ? ` <span class="soft">/ ${esc(ch.description)}</span>` : ""}</h1>
+    <header class="bare"><h1 class="line"><span>${esc(ch.title)}</span> <span class="soft">by ${esc(curator?.name ?? "")}</span>${ch.description ? ` <span class="soft">/ ${esc(ch.description)}</span>` : ""}</h1>
     <div class="follow-wrap"><form class="follow" method="post" action="/follow"><input type="hidden" name="channelId" value="${esc(ch.id)}"><input type="email" name="email" placeholder="your email" aria-label="Your email" required><button>Follow</button></form><small>New pieces by email, at most once a day.</small></div></header>
-    <div class="grid">${cards || `<div class="card"><span>Nothing here yet.</span></div>`}</div>`));
+    ${wall(cards)}`));
 });
 
 // --- Follow by email (no account) ---
@@ -423,33 +423,40 @@ app.get("/p/:id", async (req, res) => {
   if (!p) return void res.status(404).send(page("Not found", `<div class="msg">No such piece.</div>`));
   const others = await db.select().from(pieces).where(eq(pieces.channelId, p.channelId)).orderBy(desc(pieces.createdAt));
   const more = others.filter((o) => o.id !== p.id).slice(0, 4).map((o) =>
-    `<a class="card ${o.status}" href="/p/${esc(o.id)}"><img src="${esc(thumbOf(o.imageUrl))}" alt="${esc(o.title)}" loading="lazy"><b>${esc(o.title)}</b><span>${o.status === "sold" ? "Sold" : esc(money(o.priceCents))}</span></a>`).join("");
+    tile(`/p/${o.id}`, thumbOf(o.imageUrl), o.title, o.status === "sold" ? "Sold" : money(o.priceCents), o.status)).join("");
   const canBuy = stripeReady && p.status === "available" && !!p.payReady && (p.priceCents ?? 0) >= 50 && !p.curatorEmail.endsWith("@" + SAMPLE_DOMAIN);
   const held = !!p.reservedUntil && new Date(p.reservedUntil) > new Date();
-  const shipLine = p.priceCents != null ? (p.shippingCents ? `<small>+ ${esc(money(p.shippingCents))} shipping</small>` : `<small>Free shipping</small>`) : "";
-  const price = p.status === "sold" ? `<p class="price sold">Sold</p>` : p.priceCents != null ? `<p class="price">${esc(money(p.priceCents))}</p>${shipLine}` : "";
-  const buy = !canBuy ? "" : held
-    ? `<p class="held">Someone is checking out with this piece right now. If they don't finish, it will be available again shortly.</p>`
-    : `<div class="buy"><button id="buyBtn" type="button">Buy now</button><p id="buyOut"></p><p class="fine">Ships from the curator. Read the <a href="/refunds">refund policy</a>.</p></div>`;
-  const paid = req.query.paid === "1" ? `<div class="thanks">Thank you. Your payment is in and a receipt is on its way to your email. ${esc(p.curatorName)} will ship this to you.</div>` : "";
-  const ask = p.status === "sold"
-    ? `<div class="ask"><h2>This piece has sold</h2><p>Follow <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a> to hear when ${esc(p.curatorName)} adds new pieces.</p></div>`
-    : `<div class="ask"><h2>Ask about this piece</h2>
-        <form id="ask" class="stack"><input type="email" name="email" placeholder="Your email" required>
-          <textarea name="message" placeholder="Hi ${esc(p.curatorName)}, I'm interested in this piece…" required maxlength="2000"></textarea>
+  const sold = p.status === "sold";
+  const specs = [
+    ["Price", sold ? "Sold" : p.priceCents != null ? esc(money(p.priceCents)) : ""],
+    ["Shipping", sold || p.priceCents == null ? "" : p.shippingCents ? esc(money(p.shippingCents)) : "Free"],
+    ["Curator", esc(p.curatorName)],
+    ["Channel", `<a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a>`],
+  ].filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
+  const askForm = `<form id="ask" class="stack ask-form" hidden><input type="email" name="email" placeholder="Your email" aria-label="Your email" required>
+          <textarea name="message" aria-label="Message" placeholder="Hi ${esc(p.curatorName)}, I'm interested in this piece…" required maxlength="2000"></textarea>
           <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-          <button>Send message</button></form><p id="askOut"></p></div>`;
+          <button class="btn">Send message</button></form><p id="askOut"></p>`;
+  const actions = sold
+    ? `<p class="note">This piece has sold. Follow <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a> to hear when ${esc(p.curatorName)} adds new pieces.</p>`
+    : `<div class="btns">
+        <button type="button" class="btn${canBuy && !held ? " line" : ""}" id="askBtn" aria-controls="ask" aria-expanded="false">Ask about this piece</button>
+        ${canBuy ? (held ? `<p class="note held">Someone is checking out with this piece right now. If they don't finish, it will be available again shortly.</p>` : `<button type="button" class="btn" id="buyBtn">Buy now</button><p id="buyOut"></p><p class="fine">Ships from the curator. Read the <a href="/refunds">refund policy</a>.</p>`) : ""}
+      </div>${askForm}`;
+  const paid = req.query.paid === "1" ? `<div class="thanks">Thank you. Your payment is in and a receipt is on its way to your email. ${esc(p.curatorName)} will ship this to you.</div>` : "";
   const og = `<meta property="og:title" content="${esc(p.title)} · ${esc(p.channelTitle)}"><meta property="og:description" content="${esc(p.priceCents != null ? money(p.priceCents) + " · " : "")}by ${esc(p.curatorName)} on Curators Row"><meta property="og:image" content="${esc(absUrl(p.imageUrl))}"><meta property="og:type" content="website">`;
   res.send(page(`${p.title} — ${p.channelTitle}`, `
-    <header><h1 class="line"><a href="/c/${esc(p.channelSlug)}" style="text-decoration:none">${esc(p.channelTitle)}</a> <span class="soft">by ${esc(p.curatorName)}</span></h1><nav><a href="/c/${esc(p.channelSlug)}">← Back to channel</a></nav></header>
-    <div class="detail">
+    <div class="split">
       <div class="figure"><img src="${esc(p.imageUrl)}" alt="${esc(p.title)}"></div>
-      <div class="info">${paid}<h1>${esc(p.title)}</h1>${price}${buy}
+      <div class="info">${paid}
+        <p class="crumb"><a href="/">Channels</a> / <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a></p>
+        <h1 class="display">${esc(p.title)}</h1>
+        <dl class="specs">${specs}</dl>
         ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ""}
-        <p class="from">From <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a>, collected by ${esc(p.curatorName)}.</p>
-        ${ask}</div>
+        ${actions}
+      </div>
     </div>
-    ${more ? `<div class="more"><h2>More from ${esc(p.channelTitle)}</h2><div class="grid">${more}</div></div>` : ""}
+    ${more ? `<h2 class="wall-head">More from ${esc(p.channelTitle)}</h2>${wall(more)}` : `<div style="height:64px"></div>`}
     <script>
     const CURATOR = ${JSON.stringify(p.curatorName).replace(/</g, "\\u003c")}, PIECE = ${JSON.stringify(p.id)};
     const buyBtn = document.getElementById('buyBtn');
@@ -462,7 +469,11 @@ app.get("/p/:id", async (req, res) => {
         location.href = j.url;
       } catch (err) { out.textContent = err.message; buyBtn.disabled = false; }
     });
-    const f = document.getElementById('ask');
+    const f = document.getElementById('ask'), askBtn = document.getElementById('askBtn');
+    if (askBtn) askBtn.addEventListener('click', () => {
+      f.hidden = !f.hidden; askBtn.setAttribute('aria-expanded', String(!f.hidden));
+      if (!f.hidden) f.querySelector('input').focus();
+    });
     if (f) f.addEventListener('submit', async (e) => {
       e.preventDefault(); const out = document.getElementById('askOut'); const btn = f.querySelector('button'); btn.disabled = true; out.textContent = 'Sending…';
       const d = Object.fromEntries(new FormData(f));
@@ -470,7 +481,7 @@ app.get("/p/:id", async (req, res) => {
         const r = await fetch('/api/pieces/' + PIECE + '/inquiry', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error || 'Could not send');
-        f.replaceChildren(); out.textContent = 'Sent. ' + CURATOR + ' will reply to your email.';
+        f.replaceChildren(); if (askBtn) askBtn.remove(); out.textContent = 'Sent. ' + CURATOR + ' will reply to your email.';
       } catch (err) { out.textContent = err.message; btn.disabled = false; }
     });
     </script>`, "", og));
@@ -759,10 +770,10 @@ app.get("/", async (_req, res) => {
     const ps = await db.select().from(pieces).where(eq(pieces.channelId, c.id)).orderBy(desc(pieces.createdAt));
     if (!ps.length) continue;
     const cover = ps.find((p) => p.status === "available") ?? ps[0];
-    cards.push(`<a class="card" href="/c/${esc(c.slug)}"><img src="${esc(thumbOf(cover.imageUrl))}" alt="" loading="lazy"><b>${esc(c.title)}</b><span>by ${esc(c.curator)} · ${ps.length} piece${ps.length === 1 ? "" : "s"}</span></a>`);
+    cards.push(tile(`/c/${c.slug}`, thumbOf(cover.imageUrl), c.title, `by ${c.curator} · ${ps.length} piece${ps.length === 1 ? "" : "s"}`, "", ""));
   }
-  res.send(page("Curators Row", `<header class="intro"><h1 class="sr">Collected channels</h1><p>Considered furnishings and objects, pieces chosen one at a time.</p></header>
-    <div class="grid">${cards.join("") || `<div class="card"><span>Nothing here yet.</span></div>`}</div>`));
+  res.send(page("Curators Row", `<header class="intro bare"><h1 class="sr">Collected channels</h1><p>Considered furnishings and objects, pieces chosen one at a time.</p></header>
+    ${wall(cards.join(""))}`));
 });
 
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {

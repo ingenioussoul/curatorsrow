@@ -4,7 +4,7 @@ export const esc = (s: unknown) =>
 // One design system for every page. Light warm olive; Georgia for a gallery feel;
 // header, content and footer all share the same .shell width.
 const css = `
-:root{--bg:#f3f1e4;--mat:#e7e4d0;--ink:#2b2a1e;--muted:#7b775f;--line:#d6d3bb;--olive:#5b6535;--olive-d:#454d28}
+:root{--bg:#f3f1e4;--mat:#e7e4d0;--ink:#2b2a1e;--muted:#7b775f;--line:#d6d3bb;--olive:#5b6535;--olive-d:#454d28;--sans:"Helvetica Neue",Helvetica,Arial,system-ui,sans-serif}
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
 body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:17px/1.6 Georgia,'Iowan Old Style','Palatino Linotype',Palatino,serif;-webkit-font-smoothing:antialiased}
 .shell{width:100%;max-width:1360px;margin:0 auto;padding:0 32px}.page{flex:1}
@@ -24,17 +24,11 @@ button.ghost{background:rgba(91,101,53,.13);color:var(--olive-d)}button.ghost:ho
 form.follow{display:flex;gap:8px;align-items:center}.follow-wrap{display:flex;flex-direction:column;gap:6px}.follow-wrap small{color:var(--muted);font-size:15px;font-style:italic}form.follow input{flex:1;width:260px}
 form.inline{display:flex;gap:10px;flex-wrap:wrap;max-width:720px}form.inline input{flex:1;min-width:180px}.acts.left{justify-content:flex-start;margin:4px 0 8px}
 form.stack{display:flex;flex-direction:column;gap:10px;max-width:440px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:40px 24px;padding:32px 0 72px}
-.card{display:block;text-decoration:none;color:inherit}
-.card img{width:100%;aspect-ratio:1;object-fit:contain;padding:7%;background:var(--mat);display:block}
-.card b{display:block;margin-top:12px;font-weight:400;font-size:17px;line-height:1.3}
-.card span{display:block;color:var(--muted);font-style:italic;font-size:15px}
-.sold img{opacity:.5}
 .curs{border-top:1px solid var(--line)}.cur{padding:24px 0;border-bottom:1px solid var(--line)}.cur-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:16px}.cur h2{font-size:22px;font-weight:400;margin:0}
 .minis{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:16px}.mini{text-decoration:none;display:block}.mini img,.mini i{display:block;width:100%;aspect-ratio:1;object-fit:contain;padding:7%;background:var(--mat)}.mini b{display:block;font-weight:400;font-size:15px;margin-top:8px;line-height:1.3}.mini span{font-size:15px;font-style:italic;color:var(--muted)}
-.card img,.mini img,.mini i,.buy{margin:18px 0 6px}.buy button{padding:9px 28px;height:42px;font-size:17px}.held{font-style:italic}.thanks{background:var(--mat);padding:14px 18px;border-radius:12px;margin-bottom:18px}.price+small{display:block;margin-top:-2px}
-.detail .figure{border-radius:18px}.card img,.mini img{box-sizing:border-box}
-@supports(corner-shape:squircle){button,input,textarea,.menu-panel,.menu-panel a,.card img,.mini img,.mini i,.detail .figure{corner-shape:squircle;border-radius:calc(var(--r,14px)*1.6)}.card img,.mini img,.mini i,.detail .figure,.menu-panel{--r:18px}input,textarea,.menu-panel a{--r:12px}}
+.mini img,.mini i{margin:18px 0 6px}.held{font-style:italic}.thanks{background:var(--mat);padding:14px 18px;border-radius:12px;margin-bottom:18px}.price+small{display:block;margin-top:-2px}
+.mini img{box-sizing:border-box}
+@supports(corner-shape:squircle){button,input,textarea,.menu-panel,.menu-panel a,.mini img,.mini i{corner-shape:squircle;border-radius:calc(var(--r,14px)*1.6)}.mini img,.mini i,.menu-panel{--r:18px}input,textarea,.menu-panel a{--r:12px}}
 header.intro{padding:10px 0 20px}header.intro p{font-size:15px;font-style:italic;max-width:none;margin:0}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 details.tools{border-top:1px solid var(--line);padding:18px 0 30px}details.tools summary{cursor:pointer;color:var(--muted);font-size:15px}details.tools .acts{margin-top:14px}.msg{padding:30px 0}.sub{margin:-6px 0 12px;color:var(--muted);font-size:15px}.due{font-weight:500;color:#9c3f24}.sec-head{padding-bottom:0}.msg h1{font-size:17px;margin-bottom:10px}
 .chan{border-top:1px solid var(--line);padding:6px 0 12px}
@@ -49,20 +43,37 @@ details.tools{border-top:1px solid var(--line);padding:18px 0 30px}details.tools
 .prow img{width:64px;height:64px;object-fit:contain;padding:4px;background:var(--mat);flex:none}.prow>div:nth-child(2){flex:1;min-width:0}.prow b{font-weight:400;font-size:17px}
 .empty{padding:8px 0 20px}.preview{max-width:160px;max-height:160px;object-fit:cover}
 
-.detail{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:48px;padding:32px 0 56px;align-items:start}
-.detail .figure{background:var(--mat);padding:6%;display:flex;align-items:center;justify-content:center;min-height:420px}
-.detail .figure img{max-width:100%;max-height:78vh;display:block;object-fit:contain}
-.detail h1{font-size:22px}.price{font-size:22px;color:var(--ink);margin:10px 0 18px}.price.sold{color:var(--muted);font-style:italic}
-.desc{white-space:pre-line;max-width:52ch}.from{margin-top:18px}
-.ask{margin-top:28px;padding-top:22px;border-top:1px solid var(--line)}.ask h2,.more h2{font-size:17px;font-weight:400;margin:0 0 10px}
-.more{border-top:1px solid var(--line);padding-top:28px}.more .grid{padding-top:14px}
+/* Public gallery: full-bleed hairline wall of tiles, and the piece page split in two. Bold sans for names, Georgia for prose. */
+body{overflow-x:clip}
+.wall{margin:0 calc(50% - 50vw) 64px;border-top:1px solid var(--line);overflow:hidden}
+.wall-in{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-right:-1px}
+.tile{display:flex;flex-direction:column;text-decoration:none;color:var(--ink);border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:24px 26px 26px;transition:background .2s}
+.tile:hover{background:#ece9d6;color:var(--ink)}
+.tile-img{aspect-ratio:1;min-height:0;padding:9%;display:block;margin-bottom:16px}.tile img{width:100%;height:100%;object-fit:contain;display:block}
+.tile b,.tile span{font-family:var(--sans)}.tile b{font-size:17px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;line-height:1.25;margin-top:auto}
+.tile span{font-size:15px;color:var(--muted);margin-top:2px}.tile.sold img{opacity:.45}.tile.none{min-height:200px;justify-content:flex-end}
+header.bare{border-bottom:0}.wall-head{font:700 15px var(--sans);letter-spacing:.08em;text-transform:uppercase;margin:0;padding:48px 0 18px;color:var(--ink)}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);margin:22px calc(50% - 50vw) 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.split .figure{border-right:1px solid var(--line);display:flex;align-items:center;justify-content:center;padding:5vw;min-height:min(80vh,780px)}
+.split .figure img{max-width:100%;max-height:68vh;display:block;object-fit:contain}
+.split .info{padding:36px clamp(24px,4vw,64px) 48px;max-width:720px;width:100%}
+.crumb{font:17px var(--sans);margin:0;color:var(--ink);max-width:none}.crumb a{text-decoration:none}.crumb a:hover{text-decoration:underline}
+.display{font:700 22px/1.2 var(--sans);text-transform:uppercase;letter-spacing:.03em;margin:8px 0 0;overflow-wrap:anywhere}
+.specs{margin:32px 0 0;font:17px var(--sans)}.specs div{display:flex;justify-content:space-between;gap:16px;padding:13px 0;border-bottom:1px solid var(--line)}.specs dt{font-weight:700}.specs dd{margin:0;text-align:right}.specs a{text-decoration:none}.specs a:hover{text-decoration:underline}
+.split .desc{white-space:pre-line;color:var(--ink);margin:22px 0 0;max-width:none}
+.btns{display:flex;flex-direction:column;margin-top:32px}
+button.btn{height:54px;width:100%;border-radius:0;font:700 15px var(--sans);letter-spacing:.08em;text-transform:uppercase;background:var(--olive-d);color:#f7f5ea}button.btn:hover{background:var(--olive)}
+button.btn.line{background:transparent;color:var(--olive-d);border:1px solid var(--olive-d)}button.btn.line:hover{background:var(--mat)}
+.split .info input,.split .info textarea{border-radius:0}form.ask-form{margin-top:20px;max-width:none}form.ask-form[hidden]{display:none}
+.note{margin-top:16px;color:var(--ink);max-width:none}.btns .fine{margin:14px 0 0}
+@media(max-width:1100px){.wall-in{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:800px){.split{grid-template-columns:1fr}.split .figure{border-right:0;border-bottom:1px solid var(--line);min-height:0;padding:40px 24px}.split .figure img{max-height:60vh}.split .info{padding:28px 18px 40px}}
+@media(max-width:700px){.wall-in{grid-template-columns:repeat(2,minmax(0,1fr))}.tile{padding:14px 14px 18px}.tile b{font-size:15px}.tile span{font-size:15px}}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .foot{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap:wrap;padding:26px 0 40px;border-top:1px solid var(--line);color:var(--muted);font-size:15px}
 .foot nav a{margin:0 0 0 20px}
 @media(pointer:coarse){input,button{min-height:40px}input,textarea{font-size:17px}button{font-size:15px}button.dots{width:40px;height:40px;min-height:0}summary{min-height:44px;display:flex;align-items:center}}
-@media(max-width:800px){.detail{grid-template-columns:1fr;gap:22px;padding-top:18px}.detail .figure{min-height:0}.detail h1{font-size:22px}}
 @media(max-width:600px){.shell{padding:0 18px}.top{padding-top:20px}header{padding:20px 0 16px}header h1.line{font-size:22px}h1{font-size:22px}
-.grid{grid-template-columns:repeat(2,1fr);gap:28px 12px;padding:22px 0 48px}.card b{font-size:17px}
 .follow-wrap,form.follow{width:100%}form.follow input{width:auto}.prow .acts{flex-basis:100%;justify-content:flex-start;margin-left:78px}
 header nav{flex-basis:100%}header nav a:first-child{margin-left:0}
 .foot nav a{margin:0 16px 0 0}}`;
@@ -71,6 +82,12 @@ export const page = (title: string, body: string, cls = "", head = "") =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f3f1e4"><title>${esc(title)}</title>${head}<style>${css}</style></head><body${cls ? ` class="${cls}"` : ""}>
 <div class="shell page"><div class="top"><a class="mark" href="/">Curators Row</a><div class="menu"><button type="button" class="dots" id="menuBtn" aria-label="Menu" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/></svg></button><div class="menu-panel" id="menuPanel" hidden><a href="/">Browse channels</a><div id="menuMore"></div><a id="menuSign" href="/signin">Curator sign-in</a></div></div></div>${body}</div>
 <footer class="shell"><div class="foot"><span>Curators Row · Considered furnishings and objects</span><nav><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/refunds">Refunds</a></nav></div></footer><script>(function(){var b=document.getElementById("menuBtn"),p=document.getElementById("menuPanel");function shut(){p.hidden=true;b.setAttribute("aria-expanded","false")}b.addEventListener("click",function(e){e.stopPropagation();var o=p.hidden;p.hidden=!o;b.setAttribute("aria-expanded",o?"true":"false")});document.addEventListener("click",function(e){if(!p.contains(e.target)||(e.target.closest&&e.target.closest("a")))shut()});document.addEventListener("keydown",function(e){if(e.key==="Escape")shut()});fetch("/api/session").then(function(r){return r.json()}).then(function(s){if(!s.in)return;document.getElementById("menuSign").remove();var m=document.getElementById("menuMore");m.innerHTML='<a href="/me">My channels</a><a href="/orders">Orders'+(s.toShip?' ('+s.toShip+' to ship)':'')+'</a>'+(s.admin?'<a href="/admin">Admin</a><a href="/admin/curators">Curators</a>':'')}).catch(function(){})})();</script></body></html>`;
+
+// One tile in the public wall: image, bold name, one quiet line under it.
+export const tile = (href: string, img: string, name: string, sub: string, cls = "", alt = name) =>
+  `<a class="tile ${cls}" href="${esc(href)}"><div class="tile-img"><img src="${esc(img)}" alt="${esc(alt)}" loading="lazy"></div><b>${esc(name)}</b><span>${esc(sub)}</span></a>`;
+export const wall = (tiles: string, empty = "Nothing here yet.") =>
+  `<div class="wall"><div class="wall-in">${tiles || `<div class="tile none"><span>${esc(empty)}</span></div>`}</div></div>`;
 
 export const money = (c: number | null) => (c == null ? "" : `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: 0 })}`);
 
