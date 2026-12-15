@@ -46,7 +46,7 @@ const needAdmin = async (req: Request, res: Response, next: NextFunction) => {
   next();
 };
 
-// --- Invites (admin, or later the agent, sends; Christopher approves) ---
+// --- Invites (admin only) ---
 app.post("/api/invites", needAdmin, async (req, res) => {
   const body = z.object({ email: z.email(), name: z.string().min(1) }).parse(req.body);
   const email = body.email.toLowerCase();
@@ -592,7 +592,18 @@ app.get("/admin", async (req, res) => {
     cover: sql<string | null>`(select pp.image_url from pieces pp where pp.channel_id = channels.id order by pp.created_at desc limit 1)`,
   }).from(channels).orderBy(desc(channels.createdAt));
 
-  const fmt = (d: Date | null) => (d ? new Date(d).toISOString().slice(0, 10) : "—");
+  // Dates in the shop's time zone, in words: today, yesterday, 3 days ago, Dec 2.
+  const tz = process.env.DIGEST_TZ ?? "America/Chicago";
+  const dayOf = (d: Date) => Date.parse(new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d));
+  const fmt = (d: Date | null) => {
+    if (!d) return "—";
+    const days = Math.round((dayOf(new Date()) - dayOf(new Date(d))) / 864e5);
+    if (days <= 0) return "today";
+    if (days === 1) return "yesterday";
+    if (days < 7) return `${days} days ago`;
+    const sameYear = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric" });
+    return new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric", ...(sameYear.format(d) === sameYear.format(new Date()) ? {} : { year: "numeric" }) }).format(new Date(d));
+  };
   const list = rows.map((r) => {
     const mine = chRows.filter((c) => c.curatorId === r.id);
     const tiles = mine.map((c) => `<a class="mini" href="/c/${esc(c.slug)}">${c.cover ? `<img src="${esc(thumbOf(c.cover))}" alt="" loading="lazy">` : `<i></i>`}<b>${esc(c.title)}</b><span>${c.n} piece${c.n === 1 ? "" : "s"}</span></a>`).join("");
