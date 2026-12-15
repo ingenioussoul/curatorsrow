@@ -1,0 +1,57 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Curators Row — bottom nav mockups</title>
+<style>
+:root{--bg:#f3f1e4;--ink:#2b2a1e;--line:#d6d3bb;--mat:#e7e4d0;--muted:#7b775f;--olive-d:#454d28;--olive:#5b6535}
+*{box-sizing:border-box}body{margin:0;background:#e9e6d3;color:var(--ink);font:16px/1.5 Georgia,'Iowan Old Style',Palatino,serif;padding:40px}
+h2{font-weight:400;font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:var(--olive-d);margin:0 0 4px}
+.sub{font-style:italic;color:var(--muted);font-size:14px;margin:0 0 18px;max-width:300px;min-height:63px}
+.row{display:flex;gap:40px;flex-wrap:wrap;align-items:flex-start}
+.phone{width:340px;height:640px;background:var(--bg);border-radius:36px;border:1px solid var(--line);box-shadow:0 20px 50px rgba(43,42,30,.15);position:relative;overflow:hidden;display:flex;flex-direction:column}
+.pg{padding:26px 22px;flex:1}
+.mark{font-size:14px;letter-spacing:.16em;text-transform:uppercase;color:var(--olive-d)}
+.tag{font-style:italic;color:var(--muted);font-size:15px;margin:14px 0 0;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px 12px;margin-top:18px}
+.grid i{display:block;aspect-ratio:1;background:var(--mat);border-radius:2px}
+.grid b{display:block;height:8px;width:70%;background:var(--line);margin-top:8px}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.bar a{color:var(--muted);text-decoration:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;letter-spacing:.04em;position:relative}
+.bar a.on{color:var(--olive-d)}
+/* A: quiet hairline bar */
+.A{display:flex;justify-content:space-around;padding:10px 8px 22px;border-top:1px solid var(--line);background:var(--bg)}
+.A a{padding:4px 10px;min-width:64px}
+.A a.on::before{content:"";position:absolute;top:-11px;left:22%;right:22%;height:2px;background:var(--olive-d)}
+.A a.on svg{stroke-width:1.75}
+/* B: floating icon-only pill */
+.B{position:absolute;left:50%;transform:translateX(-50%);bottom:22px;display:flex;gap:6px;padding:7px;background:#faf9f0;border:1px solid var(--line);border-radius:26px;box-shadow:0 10px 30px rgba(43,42,30,.14)}
+.B a{width:50px;height:46px;border-radius:19px;justify-content:center}
+.B a.on{background:var(--olive-d);color:#f7f5ea}
+.B span{display:none}
+/* C: label expands on active */
+.C{position:absolute;left:14px;right:14px;bottom:22px;display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:#faf9f0;border:1px solid var(--line);border-radius:26px;box-shadow:0 10px 30px rgba(43,42,30,.14)}
+.C a{flex-direction:row;gap:8px;height:44px;padding:0 13px;border-radius:20px;font-size:14px;letter-spacing:0}
+.C a span{display:none}
+.C a.on{background:var(--mat);color:var(--olive-d)}
+.C a.on span{display:inline}
+.note{max-width:900px;margin:36px 0 0;font-size:14px;color:var(--muted);font-style:italic}
+</style></head><body>
+<svg style="display:none" aria-hidden="true"><defs>
+<symbol id="browse" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5"/><rect x="13.5" y="4" width="6.5" height="6.5"/><rect x="4" y="13.5" width="6.5" height="6.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5"/></symbol>
+<symbol id="mine" viewBox="0 0 24 24"><path d="M4 9.5 5.5 4h13L20 9.5"/><path d="M4 9.5c0 1.4 1.1 2.5 2.5 2.5S9 10.900 9 9.5c0 1.400 1.100 2.500 3 2.500s3-1.100 3-2.500c0 1.400 1.100 2.500 2.500 2.500S20 10.900 20 9.500"/><path d="M5.500 12v8h13v-8"/><path d="M10 20v-4.500h4V20"/></symbol>
+<symbol id="orders" viewBox="0 0 24 24"><path d="M12 3 20 7.500v9L12 21l-8-4.500v-9Z"/><path d="M4 7.500 12 12l8-4.500M12 12v9"/></symbol>
+<symbol id="admin" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+</defs></svg>
+
+<div class="row">
+<div><h2>A · Quiet</h2><p class="sub">Hairline bar, thin icons, serif labels, olive rule over the active tab. Most "gallery", least app-like.</p>
+<div class="phone"><div class="pg"><div class="mark">Curators Row</div><p class="tag">Considered furnishings and objects, pieces chosen one at a time.</p><div class="grid"><div><i></i><b></b></div><div><i></i><b></b></div><div><i></i><b></b></div><div><i></i><b></b></div></div></div>
+<nav class="bar A"><a class="on"><svg><use href="#browse"/></svg>Browse</a><a><svg><use href="#mine"/></svg>My channels</a><a><svg><use href="#orders"/></svg>Orders</a><a><svg><use href="#admin"/></svg>Admin</a></nav></div></div>
+
+<div><h2>B · Floating pill</h2><p class="sub">Icon-only, olive fills the active tab. Cleanest and matches the rounded menu panel, but icons must carry the meaning alone.</p>
+<div class="phone"><div class="pg"><div class="mark">Curators Row</div><p class="tag">Considered furnishings and objects, pieces chosen one at a time.</p><div class="grid"><div><i></i><b></b></div><div><i></i><b></b></div><div><i></i><b></b></div><div><i></i><b></b></div></div></div>
+<nav class="bar B"><a><svg><use href="#browse"/></svg></a><a><svg><use href="#mine"/></svg></a><a class="on"><svg><use href="#orders"/></svg></a><a><svg><use href="#admin"/></svg></a></nav></div></div>
+
+<div><h2>C · Pill, label on active</h2><p class="sub">Icons everywhere, name appears only on the tab you're in. Middle ground: clear without a row of captions.</p>
+<div class="phone"><div class="pg"><div class="mark">Curators Row</div><p class="tag">Considered furnishings and objects, pieces chosen one at a time.</p><div class="grid"><div><i></i><b></b></div><div><i></i><b></b></div><div><i></i><b></b></div><div><i></i><b></b></div></div></div>
+<nav class="bar C"><a><svg><use href="#browse"/></svg><span>Browse</span></a><a class="on"><svg><use href="#mine"/></svg><span>My channels</span></a><a><svg><use href="#orders"/></svg><span>Orders</span></a><a><svg><use href="#admin"/></svg><span>Admin</span></a></nav></div></div>
+</div>
+<p class="note">Icons: Browse = four frames on a wall · My channels = storefront · Orders = parcel · Admin = sliders. Signed-out visitors would see Browse + Sign in only; Admin shows only for admins.</p>
+</body></html>
