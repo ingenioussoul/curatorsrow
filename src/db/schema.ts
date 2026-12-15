@@ -75,6 +75,8 @@ export const orders = pgTable(
     status: text("status", { enum: ["pending", "paid", "expired"] }).notNull().default("pending"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     paidAt: timestamp("paid_at"),
+    shippedAt: timestamp("shipped_at"),
+    tracking: text("tracking"), // carrier + number, free text, shown to the buyer
   },
   (t) => [uniqueIndex("orders_session_uq").on(t.stripeSessionId), index("orders_piece_idx").on(t.pieceId)],
 );

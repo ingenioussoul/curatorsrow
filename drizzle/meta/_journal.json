@@ -22,6 +22,13 @@
       "when": 1797288097933,
       "tag": "0002_stripe_checkout",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797295714511,
+      "tag": "0003_order_shipping",
+      "breakpoints": true
     }
   ]
 }

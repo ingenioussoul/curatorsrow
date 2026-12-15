@@ -6,7 +6,7 @@ import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { auth } from "./auth.js";
 import { db } from "./db/index.js";
-import { channels, followers, payoutAccounts, pieces, session, user } from "./db/schema.js";
+import { channels, followers, orders, payoutAccounts, pieces, session, user } from "./db/schema.js";
 import { mailDiagnostics, sendMail } from "./mail.js";
 import { setupDatabase } from "./setup.js";
 import { runDigest, startDigestScheduler } from "./digest.js";
@@ -145,6 +145,8 @@ app.patch("/api/channels/:id", needCurator, async (req, res) => {
 app.delete("/api/channels/:id", needCurator, async (req, res) => {
   const [ch] = await db.select().from(channels).where(and(eq(channels.id, req.params.id), eq(channels.curatorId, res.locals.user.id)));
   if (!ch) return void res.status(404).json({ error: "Channel not found" });
+  const [sold] = await db.select({ n: sql<number>`count(*)::int` }).from(orders).innerJoin(pieces, eq(pieces.id, orders.pieceId)).where(and(eq(pieces.channelId, ch.id), eq(orders.status, "paid")));
+  if (sold.n) return void res.status(409).json({ error: "This channel has sold pieces, so it can't be deleted: your order records live here. You can edit it or mark pieces available instead." });
   const imgs = await db.select({ imageUrl: pieces.imageUrl }).from(pieces).where(eq(pieces.channelId, ch.id));
   await db.delete(channels).where(eq(channels.id, ch.id)); // pieces and followers go with it
   for (const i of imgs) await deletePhoto(i.imageUrl);
@@ -154,7 +156,12 @@ app.delete("/api/channels/:id", needCurator, async (req, res) => {
 // --- Curator home: API ---
 app.get("/api/session", async (req, res) => {
   const u = await getUser(req);
-  res.json({ in: !!u, admin: !!u && ADMINS.includes(u.email.toLowerCase()) });
+  let toShip = 0;
+  if (u) {
+    const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(orders).where(and(eq(orders.curatorId, u.id), eq(orders.status, "paid"), sql`${orders.shippedAt} is null`));
+    toShip = r.n;
+  }
+  res.json({ in: !!u, admin: !!u && ADMINS.includes(u.email.toLowerCase()), toShip });
 });
 
 app.get("/api/me", needCurator, async (_req, res) => {
@@ -197,6 +204,8 @@ app.patch("/api/pieces/:id", needCurator, async (req, res) => {
 
 app.delete("/api/pieces/:id", needCurator, async (req, res) => {
   if (!(await ownedPiece(req.params.id, res.locals.user.id))) return void res.status(404).json({ error: "Piece not found" });
+  const [hasOrder] = await db.select({ id: orders.id }).from(orders).where(and(eq(orders.pieceId, req.params.id), eq(orders.status, "paid")));
+  if (hasOrder) return void res.status(409).json({ error: "This piece has an order, so it can't be deleted: the order record lives here." });
   const [gone] = await db.delete(pieces).where(eq(pieces.id, req.params.id)).returning({ imageUrl: pieces.imageUrl });
   if (gone) await deletePhoto(gone.imageUrl);
   res.json({ deleted: true });
@@ -208,7 +217,7 @@ app.get("/me", async (req, res) => {
   if (!u) return void res.redirect("/signin?next=/me");
   const isAdmin = ADMINS.includes(u.email.toLowerCase());
   res.send(page("Your channels — Curators Row", `
-    <header><div><h1>Your channels</h1><p>${esc(u.email)}</p></div><nav>${isAdmin ? `<a href="/admin">Admin</a>` : ""}</nav></header>
+    <header><div><h1>Your channels</h1><p>${esc(u.email)}</p></div><nav><a href="/orders">Orders</a>${isAdmin ? `<a href="/admin">Admin</a>` : ""}</nav></header>
     <div class="msg"><h1>Your name</h1><p>Shown on every channel you publish.</p>
       <form id="nameForm" class="follow"><input id="nameInput" required maxlength="80"><button>Save</button></form><p id="nameOut"></p></div>
     <div class="msg" style="border-top:1px solid var(--line)"><h1>New channel</h1>

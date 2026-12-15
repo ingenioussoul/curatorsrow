@@ -1,13 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { Router, type Request, type Response } from "express";
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "./db/index.js";
 import { channels, orders, payoutAccounts, pieces, user } from "./db/schema.js";
 import { sendMail } from "./mail.js";
 import { BASE_URL } from "./config.js";
 import { RESERVE_MINUTES, feeFor, stripe, stripeReady, webhookReady } from "./stripe.js";
 import { SAMPLE_DOMAIN } from "./sample.js";
-import { esc, money } from "./views.js";
+import { esc, money, page } from "./views.js";
 import { button, emailShell, p as para, summary } from "./emailTemplate.js";
 
 type GetUser = (req: Request) => Promise<{ id: string; name: string; email: string } | null>;
@@ -56,6 +57,97 @@ export const paymentsRouter = (getUser: GetUser) => {
       console.error("[stripe] connect start failed:", (e as Error).message);
       res.redirect("/me?payouts=error");
     }
+  });
+
+  // --- Curator orders: what sold, who to ship to, and a one-click "shipped" that tells the buyer ---
+  r.get("/api/orders", async (req, res) => {
+    const u = await getUser(req);
+    if (!u) return void res.status(401).json({ error: "Not signed in" });
+    const rows = await db.select({
+      id: orders.id, pieceId: orders.pieceId, title: orders.pieceTitle, imageUrl: pieces.imageUrl, buyerEmail: orders.buyerEmail,
+      itemCents: orders.itemCents, shippingCents: orders.shippingCents, feeCents: orders.feeCents,
+      shipTo: orders.shipTo, paidAt: orders.paidAt, shippedAt: orders.shippedAt, tracking: orders.tracking,
+    }).from(orders).innerJoin(pieces, eq(pieces.id, orders.pieceId))
+      .where(and(eq(orders.curatorId, u.id), eq(orders.status, "paid"))).orderBy(desc(orders.paidAt));
+    res.json({ orders: rows });
+  });
+
+  r.post("/api/orders/:id/ship", async (req, res) => {
+    const u = await getUser(req);
+    if (!u) return void res.status(401).json({ error: "Not signed in" });
+    const b = z.object({ tracking: z.string().trim().max(200).optional() }).parse(req.body ?? {});
+    const [o] = await db.update(orders).set({ shippedAt: new Date(), tracking: b.tracking || null })
+      .where(and(eq(orders.id, req.params.id), eq(orders.curatorId, u.id), eq(orders.status, "paid"), sql`${orders.shippedAt} is null`)).returning();
+    if (!o) return void res.status(404).json({ error: "Order not found, or already marked shipped." });
+    if (o.buyerEmail) {
+      try {
+        await sendMail(o.buyerEmail, `Shipped: ${o.pieceTitle}`, emailShell({
+          preview: `${u.name} has shipped ${o.pieceTitle}.`, heading: "Your order has shipped", sub: o.pieceTitle,
+          body: para(`${esc(u.name)} has shipped your piece.`)
+            + (o.tracking ? summary([["Tracking", o.tracking]]) : "")
+            + para("Questions? Reply to this email and it reaches them directly.") + button("View the piece", `${BASE_URL}/p/${o.pieceId}`),
+          footer: "Thanks for buying from Curators Row.",
+        }), { replyTo: u.email });
+      } catch (e) { console.error("[orders] shipped email failed:", (e as Error).message); }
+    }
+    res.json({ ok: true, shippedAt: o.shippedAt });
+  });
+
+  r.get("/orders", async (req, res) => {
+    const u = await getUser(req);
+    if (!u) return void res.redirect("/signin?next=/orders");
+    res.send(page("Orders — Curators Row", `
+      <header><div><h1>Orders</h1><p>What you've sold, and what still needs shipping.</p></div><nav><a href="/me">My channels</a></nav></header>
+      <div id="orders"></div>
+      <script>
+      const h = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag);
+        for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v); }
+        for (const c of kids.flat()) if (c != null) e.append(c); return e; };
+      const money = (c) => '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0 });
+      const day = (d) => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      const thumb = (u) => (u.startsWith('/img/') && u.endsWith('.jpg')) ? u.slice(0, -4) + '-t.jpg' : u;
+      async function ship(id, tracking) {
+        const r = await fetch('/api/orders/' + id + '/ship', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tracking }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || 'Could not save');
+      }
+      function card(o) {
+        const total = o.itemCents + o.shippingCents, payout = total - o.feeCents;
+        const act = h('div', { class: 'act' });
+        if (o.shippedAt) {
+          act.append(h('small', {}, 'Shipped ' + day(o.shippedAt)), o.tracking ? h('small', {}, o.tracking) : null);
+        } else {
+          const open = () => {
+            const t = h('input', { placeholder: 'Tracking number (optional)', maxlength: '200' });
+            const msg = h('small', {});
+            act.replaceChildren(t, h('button', { onclick: async (e) => {
+              e.target.disabled = true; msg.textContent = 'Saving…';
+              try { await ship(o.id, t.value); load(); } catch (err) { msg.textContent = err.message; e.target.disabled = false; } } }, 'Confirm shipped'),
+              h('button', { class: 'ghost', onclick: () => { act.replaceChildren(btn); } }, 'Cancel'), msg);
+          };
+          var btn = h('button', { onclick: open }, 'Mark shipped');
+          act.append(btn);
+        }
+        return h('div', { class: 'order' },
+          h('img', { src: thumb(o.imageUrl), alt: '' }),
+          h('div', { class: 'main' },
+            h('b', {}, o.title),
+            h('small', {}, 'Sold ' + day(o.paidAt) + (o.buyerEmail ? ' to ' + o.buyerEmail : '')),
+            h('div', { class: 'addr' }, o.shipTo || 'No address on file'),
+            h('small', {}, 'Total ' + money(total) + ' · Your payout ' + money(payout))),
+          act);
+      }
+      async function load() {
+        const root = document.getElementById('orders');
+        const r = await fetch('/api/orders'); const j = await r.json();
+        root.replaceChildren();
+        const open = j.orders.filter((o) => !o.shippedAt), done = j.orders.filter((o) => o.shippedAt);
+        if (!j.orders.length) { root.append(h('div', { class: 'msg' }, h('p', {}, 'No orders yet. When a piece sells, it shows up here with the shipping address.'))); return; }
+        if (open.length) root.append(h('div', { class: 'sec' }, 'To ship (' + open.length + ')'), ...open.map(card));
+        if (done.length) root.append(h('div', { class: 'sec' }, 'Shipped'), ...done.map(card));
+      }
+      load();
+      </script>`));
   });
 
   // Buyer -> Stripe Checkout. One-of-a-kind: the piece is held for the checkout window.
