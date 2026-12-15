@@ -105,7 +105,7 @@ app.get("/c/:slug", async (req, res) => {
   const cards = items.map((p) => `<a class="card ${p.status}" href="/p/${esc(p.id)}"><img src="${esc(thumbOf(p.imageUrl))}" alt="${esc(p.title)}" loading="lazy"><b>${esc(p.title)}</b><span>${p.status === "sold" ? "Sold" : esc(money(p.priceCents))}</span></a>`).join("");
   res.send(page(`${ch.title} — Curators Row`, `
     <header><h1 class="line"><span>${esc(ch.title)}</span> <span class="soft">by ${esc(curator?.name ?? "")}</span>${ch.description ? ` <span class="soft">/ ${esc(ch.description)}</span>` : ""}</h1>
-    <form class="follow" method="post" action="/follow"><input type="hidden" name="channelId" value="${esc(ch.id)}"><input type="email" name="email" placeholder="your email" required><button>Follow</button></form></header>
+    <div class="follow-wrap"><form class="follow" method="post" action="/follow"><input type="hidden" name="channelId" value="${esc(ch.id)}"><input type="email" name="email" placeholder="your email" aria-label="Your email" required><button>Follow</button></form><small>New pieces by email, at most once a day.</small></div></header>
     <div class="grid">${cards || `<div class="card"><span>Nothing here yet.</span></div>`}</div>`));
 });
 

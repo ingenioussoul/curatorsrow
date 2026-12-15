@@ -22,7 +22,7 @@ textarea:focus,input:focus{outline:2px solid var(--olive);outline-offset:1px;bor
 button{font:inherit;font-size:14px;font-weight:500;letter-spacing:0;text-transform:none;padding:6px 16px;line-height:1.4;border:0;background:var(--olive-d);color:#f7f5ea;border-radius:14px;cursor:pointer;transition:background .15s,transform .1s}
 input,button{height:34px}button.dots{height:32px}button:hover{background:var(--olive)}button:active{transform:scale(.97)}button:disabled{opacity:.45;cursor:default;transform:none}
 button.ghost{background:rgba(91,101,53,.13);color:var(--olive-d)}button.ghost:hover{background:rgba(91,101,53,.22)}
-form.follow{display:flex;gap:8px;align-items:center}form.follow input{flex:1;width:260px}
+form.follow{display:flex;gap:8px;align-items:center}.follow-wrap{display:flex;flex-direction:column;gap:6px}.follow-wrap small{color:var(--muted);font-size:13px;font-style:italic}form.follow input{flex:1;width:260px}
 form.inline{display:flex;gap:10px;flex-wrap:wrap;max-width:720px}form.inline input{flex:1;min-width:180px}.acts.left{justify-content:flex-start;margin:4px 0 8px}
 form.stack{display:flex;flex-direction:column;gap:10px;max-width:440px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:40px 24px;padding:32px 0 72px}
@@ -66,7 +66,7 @@ details.tools{border-top:1px solid var(--line);padding:18px 0 30px}details.tools
 @media(max-width:800px){.detail{grid-template-columns:1fr;gap:22px;padding-top:18px}.detail .figure{min-height:0}.detail h1{font-size:26px}}
 @media(max-width:600px){.shell{padding:0 18px}.top{padding-top:20px}header{padding:20px 0 16px}header h1.line{font-size:23px}h1{font-size:23px}
 .grid{grid-template-columns:repeat(2,1fr);gap:28px 12px;padding:22px 0 48px}.card b{font-size:16px}
-form.follow{width:100%}form.follow input{width:auto}.prow .acts{flex-basis:100%;justify-content:flex-start;margin-left:78px}
+.follow-wrap,form.follow{width:100%}form.follow input{width:auto}.prow .acts{flex-basis:100%;justify-content:flex-start;margin-left:78px}
 header nav{flex-basis:100%}.stats{gap:18px 12px;flex-wrap:wrap}.stats>*{flex:1 1 28%}.stats>*:nth-child(3n){text-align:right}.stats>*:nth-child(3n+2){text-align:center}.stats b{font-size:28px}.stats span{font-size:11px;letter-spacing:.08em}header nav a:first-child{margin-left:0}
 .foot nav a{margin:0 16px 0 0}}`;
 
