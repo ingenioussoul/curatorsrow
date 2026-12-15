@@ -8,7 +8,6 @@ const css = `
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
 body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:16px/1.6 Georgia,'Iowan Old Style','Palatino Linotype',Palatino,serif;-webkit-font-smoothing:antialiased}
 .shell{width:100%;max-width:1360px;margin:0 auto;padding:0 32px}.page{flex:1}
-body.narrow .shell{max-width:960px}
 a{color:inherit;text-underline-offset:3px;text-decoration-color:#b3af95}a:hover{color:var(--olive-d)}
 .top{padding:26px 0 0;display:flex;justify-content:space-between;align-items:center}.menu{position:relative}button.dots{padding:0;width:32px;height:32px;display:grid;place-items:center;background:transparent;border:1px solid transparent;border-radius:14px;color:var(--olive-d)}button.dots:hover,button.dots[aria-expanded=true]{background:var(--mat);border-color:var(--line)}button.dots svg{width:20px;height:20px;fill:currentColor}.menu-panel{position:absolute;right:0;top:38px;min-width:210px;background:#faf9f0;border:1px solid var(--line);border-radius:18px;box-shadow:0 10px 30px rgba(43,42,30,.12);padding:8px;z-index:20}.menu-panel[hidden]{display:none}.menu-panel a{display:block;padding:11px 14px;text-decoration:none;font-size:15px;border-radius:12px}.menu-panel a:hover{background:var(--mat);color:var(--ink)}.menu-panel .sep{height:1px;background:var(--line);margin:6px 8px}.mark{font-size:15px;letter-spacing:.16em;text-transform:uppercase;text-decoration:none;color:var(--olive-d)}.mark:hover{color:var(--ink)}
 header{display:flex;justify-content:space-between;align-items:flex-end;gap:14px 24px;flex-wrap:wrap;padding:30px 0 22px;border-bottom:1px solid var(--line)}
@@ -31,7 +30,6 @@ form.stack{display:flex;flex-direction:column;gap:10px;max-width:440px}
 .card b{display:block;margin-top:12px;font-weight:400;font-size:17px;line-height:1.3}
 .card span{display:block;color:var(--muted);font-style:italic;font-size:15px}
 .sold img{opacity:.5}
-.stats{display:flex;justify-content:space-between;gap:16px;padding:28px 0;border-bottom:1px solid var(--line)}.stats>*:last-child{text-align:right}.stats>a{text-decoration:none;color:inherit}.stats>a:hover b{color:var(--ink)}.stats b{display:block;font-size:34px;font-weight:400;line-height:1.1;color:var(--olive-d)}.stats span{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
 .curs{border-top:1px solid var(--line)}.cur{padding:24px 0;border-bottom:1px solid var(--line)}.cur-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:16px}.cur h2{font-size:22px;font-weight:400;margin:0}
 .minis{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:16px}.mini{text-decoration:none;display:block}.mini img,.mini i{display:block;width:100%;aspect-ratio:1;object-fit:contain;padding:7%;background:var(--mat)}.mini b{display:block;font-weight:400;font-size:15px;margin-top:8px;line-height:1.3}.mini span{font-size:13px;font-style:italic;color:var(--muted)}
 .card img,.mini img,.mini i,.buy{margin:18px 0 6px}.buy button{padding:9px 28px;height:42px;font-size:16px}.held{font-style:italic}.thanks{background:var(--mat);padding:14px 18px;border-radius:12px;margin-bottom:18px}.price+small{display:block;margin-top:-2px}
@@ -39,7 +37,6 @@ form.stack{display:flex;flex-direction:column;gap:10px;max-width:440px}
 @supports(corner-shape:squircle){button,input,textarea,.menu-panel,.menu-panel a,.card img,.mini img,.mini i,.detail .figure{corner-shape:squircle;border-radius:calc(var(--r,14px)*1.6)}.card img,.mini img,.mini i,.detail .figure,.menu-panel{--r:18px}input,textarea,.menu-panel a{--r:12px}}
 header.intro{padding:10px 0 20px}header.intro p{font-size:15px;font-style:italic;max-width:none;margin:0}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 details.tools{border-top:1px solid var(--line);padding:18px 0 30px}details.tools summary{cursor:pointer;color:var(--muted);font-size:15px}details.tools .acts{margin-top:14px}.msg{padding:30px 0}.sub{margin:-6px 0 12px;color:var(--muted);font-size:15px}.due{font-weight:500;color:#9c3f24}.sec-head{padding-bottom:0}.msg h1{font-size:19px;margin-bottom:10px}
-.rows{border-top:1px solid var(--line)}.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .chan{border-top:1px solid var(--line);padding:6px 0 12px}
 .chead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:20px 0 8px;flex-wrap:wrap}.chead form{width:100%}.chead h1{font-size:21px}
 .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:flex-end}.acts a{margin-right:6px;font-size:14px}
@@ -67,7 +64,7 @@ details.tools{border-top:1px solid var(--line);padding:18px 0 30px}details.tools
 @media(max-width:600px){.shell{padding:0 18px}.top{padding-top:20px}header{padding:20px 0 16px}header h1.line{font-size:23px}h1{font-size:23px}
 .grid{grid-template-columns:repeat(2,1fr);gap:28px 12px;padding:22px 0 48px}.card b{font-size:16px}
 .follow-wrap,form.follow{width:100%}form.follow input{width:auto}.prow .acts{flex-basis:100%;justify-content:flex-start;margin-left:78px}
-header nav{flex-basis:100%}.stats{gap:18px 12px;flex-wrap:wrap}.stats>*{flex:1 1 28%}.stats>*:nth-child(3n){text-align:right}.stats>*:nth-child(3n+2){text-align:center}.stats b{font-size:28px}.stats span{font-size:11px;letter-spacing:.08em}header nav a:first-child{margin-left:0}
+header nav{flex-basis:100%}header nav a:first-child{margin-left:0}
 .foot nav a{margin:0 16px 0 0}}`;
 
 export const page = (title: string, body: string, cls = "", head = "") =>
@@ -76,3 +73,11 @@ export const page = (title: string, body: string, cls = "", head = "") =>
 <footer class="shell"><div class="foot"><span>Curators Row · Considered furnishings and objects</span><nav><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/refunds">Refunds</a></nav></div></footer><script>(function(){var b=document.getElementById("menuBtn"),p=document.getElementById("menuPanel");function shut(){p.hidden=true;b.setAttribute("aria-expanded","false")}b.addEventListener("click",function(e){e.stopPropagation();var o=p.hidden;p.hidden=!o;b.setAttribute("aria-expanded",o?"true":"false")});document.addEventListener("click",function(e){if(!p.contains(e.target)||(e.target.closest&&e.target.closest("a")))shut()});document.addEventListener("keydown",function(e){if(e.key==="Escape")shut()});fetch("/api/session").then(function(r){return r.json()}).then(function(s){if(!s.in)return;document.getElementById("menuSign").remove();var m=document.getElementById("menuMore");m.innerHTML='<a href="/me">My channels</a><a href="/orders">Orders'+(s.toShip?' ('+s.toShip+' to ship)':'')+'</a>'+(s.admin?'<a href="/admin">Admin</a>':'')}).catch(function(){})})();</script></body></html>`;
 
 export const money = (c: number | null) => (c == null ? "" : `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: 0 })}`);
+
+// Small helpers shared by the client-side pages (My channels, Orders, Admin). Paste with ${CLIENT_JS} at the top of a <script>.
+export const CLIENT_JS = `const h = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v); }
+      for (const c of kids.flat()) if (c != null) e.append(c); return e; };
+    const money = (c) => c == null ? '' : '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0 });
+    const day = (d) => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    const thumb = (u) => (u.startsWith('/img/') && u.endsWith('.jpg')) ? u.slice(0, -4) + '-t.jpg' : u;`;
