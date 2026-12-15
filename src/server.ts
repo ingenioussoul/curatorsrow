@@ -528,7 +528,7 @@ app.get("/p/:id/sheet", async (req, res) => {
   const qr = await QRCode.toString(link, { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#2b2a1e", light: "#0000" } });
   res.send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(p.title)} — Tear sheet</title><style>
 @page{size:letter;margin:0.5in}
-:root{--bg:#f3f1e4;--mat:#e7e4d0;--ink:#2b2a1e;--muted:#7b775f;--line:#d6d3bb;--olive:#5b6535;--olive-d:#454d28;--sans:"Helvetica Neue",Helvetica,Arial,system-ui,sans-serif}
+:root{--bg:#f4f1ea;--mat:#e9e4d8;--ink:#2b2a1e;--muted:#7b775f;--line:#dcd6ca;--olive:#5b6535;--olive-d:#454d28;--sans:"Helvetica Neue",Helvetica,Arial,system-ui,sans-serif}
 *{box-sizing:border-box}body{margin:0;background:#dcd9c4;color:var(--ink);font:17px/1.6 Georgia,'Iowan Old Style',Palatino,serif;-webkit-font-smoothing:antialiased;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .bar{display:flex;justify-content:space-between;align-items:center;max-width:8.5in;margin:0 auto;padding:18px 0;font:15px var(--sans)}.bar a{color:var(--olive-d)}
 .bar button{font:700 15px var(--sans);letter-spacing:.08em;text-transform:uppercase;height:44px;padding:0 24px;border:0;background:var(--olive-d);color:#f7f5ea;cursor:pointer}.bar button:hover{background:var(--olive)}
@@ -567,7 +567,7 @@ app.post("/api/pieces/:id/inquiry", async (req, res) => {
       emailShell({
         preview: `${b.email} asked about ${p.title}`, heading: `A question about ${p.title}`, sub: p.channelTitle,
         body: para(`<b>${esc(b.email)}</b> wrote:`)
-          + `<div style="margin:0 0 18px;padding:2px 0 2px 14px;border-left:3px solid #d6d3bb;white-space:pre-wrap;font-size:17px;line-height:1.6">${esc(b.message)}</div>`
+          + `<div style="margin:0 0 18px;padding:2px 0 2px 14px;border-left:3px solid #dcd6ca;white-space:pre-wrap;font-size:17px;line-height:1.6">${esc(b.message)}</div>`
           + para("Reply to this email and your answer goes straight to them.") + button("View the piece", link),
         footer: "Sent from the Ask about this piece form on your Curators Row channel.",
       }),

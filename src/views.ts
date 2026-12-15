@@ -4,7 +4,7 @@ export const esc = (s: unknown) =>
 // One design system for every page. Light warm olive; Georgia for a gallery feel;
 // header, content and footer all share the same .shell width.
 const css = `
-:root{--bg:#f3f1e4;--mat:#e7e4d0;--ink:#2b2a1e;--muted:#7b775f;--line:#d6d3bb;--olive:#5b6535;--olive-d:#454d28;--sans:"Helvetica Neue",Helvetica,Arial,system-ui,sans-serif}
+:root{--bg:#f4f1ea;--mat:#e9e4d8;--ink:#2b2a1e;--muted:#7b775f;--line:#dcd6ca;--olive:#5b6535;--olive-d:#454d28;--sans:"Helvetica Neue",Helvetica,Arial,system-ui,sans-serif}
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
 body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:17px/1.6 Georgia,'Iowan Old Style','Palatino Linotype',Palatino,serif;-webkit-font-smoothing:antialiased}
 .shell{width:100%;max-width:1360px;margin:0 auto;padding:0 32px}.page{flex:1}
@@ -48,7 +48,7 @@ body{overflow-x:clip}
 .wall{margin:0 calc(50% - 50vw) 64px;border-top:1px solid var(--line);overflow:hidden}
 .wall-in{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-right:-1px}
 .tile{display:flex;flex-direction:column;text-decoration:none;color:var(--ink);border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:24px 26px 26px;transition:background .2s}
-.tile:hover{background:#ece9d6;color:var(--ink)}
+.tile:hover{background:#ebe6db;color:var(--ink)}
 .tile-img{aspect-ratio:3/4;min-height:0;padding:0;display:block;margin-bottom:18px}.tile img{width:100%;height:100%;object-fit:contain;display:block}
 .tile b,.tile span{font-family:var(--sans)}.tile b{font-size:17px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;line-height:1.25;margin-top:auto}
 .tile span{font-size:15px;color:var(--muted);margin-top:2px}.tile.sold img{opacity:.45}.tile.none{min-height:200px;justify-content:flex-end}
@@ -77,7 +77,7 @@ header nav{flex-basis:100%}header nav a:first-child{margin-left:0}
 .foot nav a{margin:0 16px 0 0}}`;
 
 export const page = (title: string, body: string, cls = "", head = "") =>
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f3f1e4"><title>${esc(title)}</title>${head}<style>${css}</style></head><body${cls ? ` class="${cls}"` : ""}>
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f4f1ea"><title>${esc(title)}</title>${head}<style>${css}</style></head><body${cls ? ` class="${cls}"` : ""}>
 <div class="shell page"><div class="top"><a class="mark" href="/">Curators Row</a><div class="menu"><button type="button" class="dots" id="menuBtn" aria-label="Menu" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/></svg></button><div class="menu-panel" id="menuPanel" hidden><a href="/">Browse channels</a><div id="menuMore"></div><a id="menuSign" href="/signin">Curator sign-in</a></div></div></div>${body}</div>
 <footer class="shell"><div class="foot"><span>Curators Row · Considered furnishings and objects</span><nav><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/refunds">Refunds</a></nav></div></footer><script>(function(){var b=document.getElementById("menuBtn"),p=document.getElementById("menuPanel");function shut(){p.hidden=true;b.setAttribute("aria-expanded","false")}b.addEventListener("click",function(e){e.stopPropagation();var o=p.hidden;p.hidden=!o;b.setAttribute("aria-expanded",o?"true":"false")});document.addEventListener("click",function(e){if(!p.contains(e.target)||(e.target.closest&&e.target.closest("a")))shut()});document.addEventListener("keydown",function(e){if(e.key==="Escape")shut()});fetch("/api/session").then(function(r){return r.json()}).then(function(s){if(!s.in)return;document.getElementById("menuSign").remove();var m=document.getElementById("menuMore");m.innerHTML='<a href="/me">My channels</a><a href="/orders">Orders'+(s.toShip?' ('+s.toShip+' to ship)':'')+'</a>'+(s.admin?'<a href="/admin">Admin</a><a href="/admin/curators">Curators</a>':'')}).catch(function(){})})();</script></body></html>`;
 
