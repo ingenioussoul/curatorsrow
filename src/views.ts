@@ -38,7 +38,7 @@ form.stack{display:flex;flex-direction:column;gap:10px;max-width:440px}
 .detail .figure{border-radius:18px}.card img,.mini img{box-sizing:border-box}
 @supports(corner-shape:squircle){button,input,textarea,.menu-panel,.menu-panel a,.card img,.mini img,.mini i,.detail .figure{corner-shape:squircle;border-radius:calc(var(--r,14px)*1.6)}.card img,.mini img,.mini i,.detail .figure,.menu-panel{--r:18px}input,textarea,.menu-panel a{--r:12px}}
 header.intro{padding:10px 0 20px}header.intro p{font-size:15px;font-style:italic;max-width:none;margin:0}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-details.tools{border-top:1px solid var(--line);padding:18px 0 30px}details.tools summary{cursor:pointer;color:var(--muted);font-size:15px}details.tools .acts{margin-top:14px}.msg{padding:30px 0}.msg h1{font-size:19px;margin-bottom:10px}
+details.tools{border-top:1px solid var(--line);padding:18px 0 30px}details.tools summary{cursor:pointer;color:var(--muted);font-size:15px}details.tools .acts{margin-top:14px}.msg{padding:30px 0}.sub{margin:-6px 0 12px;color:var(--muted);font-size:15px}.due{font-weight:500;color:#9c3f24}.sec-head{padding-bottom:0}.msg h1{font-size:19px;margin-bottom:10px}
 .rows{border-top:1px solid var(--line)}.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .chan{border-top:1px solid var(--line);padding:6px 0 12px}
 .chead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:20px 0 8px;flex-wrap:wrap}.chead form{width:100%}.chead h1{font-size:21px}
