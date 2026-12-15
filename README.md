@@ -2,7 +2,7 @@
 
 Invite-only home furnishings. Curators keep **channels** (Are.na-style collections of pieces). Buyers browse publicly and **follow by email**; nobody has a password.
 
-- Stack: Express 5, Better Auth (magic link, sign-up disabled), Drizzle + Neon Postgres, Resend, Railway bucket for photos (S3-compatible, served through the app), Stripe (not wired yet).
+- Stack: Express 5, Better Auth (magic link, sign-up disabled), Drizzle + Neon Postgres, Resend, Railway bucket for photos (S3-compatible, served through the app), Stripe Connect (see Payments).
 - Deploy: push to GitHub, Railway auto-deploys. No `railway up`.
 
 ## Run
@@ -26,7 +26,7 @@ Curators pick a photo; the app orients it, strips location/camera data, stores a
 One digest per channel per day (default 5pm America/Chicago; set `DIGEST_HOUR` / `DIGEST_TZ`). Each follower gets one email with the pieces added since they followed. Pieces are marked announced before sending, so nothing is ever sent twice. Every email has a one-click unsubscribe. Admins can send it immediately from `/admin`.
 
 ## Not built yet
-Stripe checkout, the invite agent, and a visual design pass.
+Piece approval and a visual design pass.
 
 ## Payments (Stripe Connect)
 
