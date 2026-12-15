@@ -98,7 +98,7 @@ export const paymentsRouter = (getUser: GetUser, isAdmin: (email: string) => boo
     const u = await getUser(req);
     if (!u) return void res.redirect("/signin?next=/orders");
     res.send(page("Orders — Curators Row", `
-      <header><div><h1>Orders</h1><p>What you've sold, and what still needs shipping.</p></div><nav><a href="/me">My channels</a></nav></header>
+      <header><div><h1>Orders</h1><p>What you've sold, and what still needs shipping.</p></div></header>
       <div id="orders"></div>
       <script>
       const h = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag);

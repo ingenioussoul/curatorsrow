@@ -216,9 +216,8 @@ app.delete("/api/pieces/:id", needCurator, async (req, res) => {
 app.get("/me", async (req, res) => {
   const u = await getUser(req);
   if (!u) return void res.redirect("/signin?next=/me");
-  const isAdmin = ADMINS.includes(u.email.toLowerCase());
   res.send(page("Your channels — Curators Row", `
-    <header><div><h1>Your channels</h1><p>${esc(u.email)}</p></div><nav><a href="/orders">Orders</a>${isAdmin ? `<a href="/admin">Admin</a>` : ""}</nav></header>
+    <header><div><h1>Your channels</h1><p>${esc(u.email)}</p></div></header>
     <div class="msg"><h1>Your name</h1><p>Shown on every channel you publish.</p>
       <form id="nameForm" class="follow"><input id="nameInput" required maxlength="80"><button>Save</button></form><p id="nameOut"></p></div>
     <div class="msg" style="border-top:1px solid var(--line)"><h1>New channel</h1>
@@ -615,7 +614,7 @@ app.get("/admin", async (req, res) => {
   }).join("");
 
   res.send(page("Admin — Curators Row", `
-    <header><div><h1>Admin</h1><p>Signed in as ${esc(u.email)}</p></div><nav><a href="/me">My channels</a></nav></header>
+    <header><div><h1>Admin</h1><p>Signed in as ${esc(u.email)}</p></div></header>
     <div class="msg"><h1>Invite a curator</h1>
       <form id="inv" class="inline"><input name="name" placeholder="Name" required><input type="email" name="email" placeholder="Email" required><button>Send invite</button></form>
       <p id="out"></p></div>
