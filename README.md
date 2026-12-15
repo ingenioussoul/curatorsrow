@@ -26,7 +26,7 @@ Curators pick a photo; the app orients it, strips location/camera data, stores a
 One digest per channel per day (default 5pm America/Chicago; set `DIGEST_HOUR` / `DIGEST_TZ`). Each follower gets one email with the pieces added since they followed. Pieces are marked announced before sending, so nothing is ever sent twice. Every email has a one-click unsubscribe. Admins can send it immediately from `/admin`.
 
 ## Not built yet
-Piece approval and a visual design pass.
+A visual design pass.
 
 ## Payments (Stripe Connect)
 
