@@ -584,9 +584,10 @@ app.get("/signin", (req, res) => {
     </script>`));
 });
 
-app.get("/admin", async (req, res) => {
+app.get(["/admin", "/admin/curators"], async (req, res) => {
+  const onCurators = req.path === "/admin/curators";
   const u = await getUser(req);
-  if (!u) return void res.redirect("/signin?next=/admin");
+  if (!u) return void res.redirect(`/signin?next=${req.path}`);
   if (!ADMINS.includes(u.email.toLowerCase()))
     return void res.status(403).send(page("Not allowed", `<div class="msg">This account isn't an admin.</div>`));
 
@@ -627,32 +628,31 @@ app.get("/admin", async (req, res) => {
     const sameYear = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric" });
     return new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric", ...(sameYear.format(d) === sameYear.format(new Date()) ? {} : { year: "numeric" }) }).format(new Date(d));
   };
-  const list = rows.map((r) => {
+  // Your own row is pinned first on the Curators page; everyone else follows, newest first.
+  const ordered = [...rows.filter((r) => r.id === u.id), ...rows.filter((r) => r.id !== u.id)];
+  const list = ordered.map((r) => {
     const mine = chRows.filter((c) => c.curatorId === r.id);
     const tiles = mine.map((c) => `<a class="mini" href="/c/${esc(c.slug)}">${c.cover ? `<img src="${esc(thumbOf(c.cover))}" alt="" loading="lazy">` : `<i></i>`}<b>${esc(c.title)}</b><span>${c.n} piece${c.n === 1 ? "" : "s"}</span></a>`).join("");
-    return `<div class="cur"><div class="cur-head"><div><h2>${esc(r.name)}</h2><small>${esc(r.email)} · ${r.lastSeen ? `last in ${fmt(r.lastSeen)}` : "invite not opened yet"}</small></div>
+    return `<div class="cur"><div class="cur-head"><div><h2>${esc(r.name)}</h2><small>${r.id === u.id ? "You · " : ""}${esc(r.email)} · ${r.lastSeen ? `last in ${fmt(r.lastSeen)}` : "invite not opened yet"}</small></div>
       <button class="resend ghost" data-name="${esc(r.name)}" data-email="${esc(r.email)}">${r.lastSeen ? "Send new link" : "Resend invite"}</button></div>
       ${tiles ? `<div class="minis">${tiles}</div>` : `<small>No channels yet.</small>`}</div>`;
   }).join("");
 
-  res.send(page("Admin — Curators Row", `
-    <header style="padding:14px 0 12px"><small>Admin · signed in as ${esc(u.email)}</small></header>
-    <div class="msg" id="sales-sec"><h1>Sales</h1><p class="sub">${salesSub}</p><p>Every order across curators. Refund all or part; it always goes back to the buyer.</p><div id="sales"></div></div>
-    <div class="msg sec-head" style="border-top:1px solid var(--line)"><h1>Curators</h1><p class="sub">${curSub}</p></div>
-    <div class="curs" id="curs">${list || `<div class="cur"><small>No curators yet.</small></div>`}</div>
-    <div class="msg"><h1>Invite a curator</h1>
-      <form id="inv" class="inline"><input name="name" placeholder="Name" required><input type="email" name="email" placeholder="Email" required><button>Send invite</button></form>
-      <p id="out"></p></div>
-    <details class="tools" id="tools"><summary>Testing tools${stripeTestMode ? " · sandbox only" : ""}</summary>
-      <div class="acts left"><button id="digest" class="ghost">Send follower digest now</button><button id="sampleAdd" class="ghost">Add sample data</button><button id="sampleDel" class="ghost">Remove sample data</button><button id="ordDel" class="ghost" hidden>Clear test orders</button></div>
-      <p id="tout"></p><small id="sampleInfo"></small></details>
-    <script>
-    ${CLIENT_JS}
-    const out = document.getElementById('out'), tout = document.getElementById('tout');
+  const callJs = `
     async function call(method, url, body) {
       const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
       return { ok: r.ok, j: await r.json().catch(() => ({})) };
-    }
+    }`;
+
+  if (onCurators) return void res.send(page("Curators — Curators Row", `
+    <header style="padding:14px 0 12px"><small><a href="/admin">Admin</a> · Curators</small></header>
+    <div class="msg"><h1>Curators</h1><p class="sub">${curSub}</p>
+      <form id="inv" class="inline"><input name="name" placeholder="Name" required><input type="email" name="email" placeholder="Email" required><button>Send invite</button></form>
+      <p id="out"></p></div>
+    <div class="curs" id="curs">${list || `<div class="cur"><small>No curators yet.</small></div>`}</div>
+    <script>
+    ${callJs}
+    const out = document.getElementById('out');
     async function invite(name, email) {
       out.textContent = 'Sending…';
       const { ok, j } = await call('POST', '/api/invites', { name, email });
@@ -664,6 +664,19 @@ app.get("/admin", async (req, res) => {
       if (await invite(f.get('name'), f.get('email'))) setTimeout(() => location.reload(), 900);
     });
     document.querySelectorAll('.resend').forEach((b) => b.addEventListener('click', () => invite(b.dataset.name, b.dataset.email)));
+    </script>`));
+
+  res.send(page("Admin — Curators Row", `
+    <header style="padding:14px 0 12px"><small>Admin · signed in as ${esc(u.email)}</small></header>
+    <div class="msg" id="sales-sec"><h1>Sales</h1><p class="sub">${salesSub}</p><p>Every order across curators. Refund all or part; it always goes back to the buyer.</p><div id="sales"></div></div>
+    <div class="msg" style="border-top:1px solid var(--line)"><h1>Curators</h1><p class="sub">${curSub}</p><p><a href="/admin/curators">See all curators and invite →</a></p></div>
+    <details class="tools" id="tools"><summary>Testing tools${stripeTestMode ? " · sandbox only" : ""}</summary>
+      <div class="acts left"><button id="digest" class="ghost">Send follower digest now</button><button id="sampleAdd" class="ghost">Add sample data</button><button id="sampleDel" class="ghost">Remove sample data</button><button id="ordDel" class="ghost" hidden>Clear test orders</button></div>
+      <p id="tout"></p><small id="sampleInfo"></small></details>
+    <script>
+    ${CLIENT_JS}
+    const tout = document.getElementById('tout');
+    ${callJs}
     async function sampleInfo() {
       const { j } = await call('GET', '/api/admin/sample');
       document.getElementById('sampleInfo').textContent = j.curators ? 'Sample data is on: ' + j.curators + ' curators, ' + j.channels + ' channels, ' + j.pieces + ' pieces.' : 'No sample data loaded.';
