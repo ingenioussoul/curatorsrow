@@ -13,6 +13,7 @@ import { runDigest, startDigestScheduler } from "./digest.js";
 import { SAMPLE_DOMAIN, addSample, removeSample, sampleStatus } from "./sample.js";
 import { IMG_PATH, deletePhoto, getPhoto, savePhoto, storageCheck, storageConfig, storageReady, thumbOf } from "./storage.js";
 import { esc, money, page } from "./views.js";
+import { button, emailShell, p as para } from "./emailTemplate.js";
 import { payoutStatus, paymentsRouter, stripeWebhook } from "./payments.js";
 import { FEE_PERCENT, stripeReady, webhookReady } from "./stripe.js";
 
@@ -116,7 +117,12 @@ app.post("/follow", async (req, res) => {
   await db.insert(followers).values({ id: randomUUID(), email, channelId: ch.id, token: randomBytes(24).toString("hex") }).onConflictDoNothing();
   const [row] = await db.select().from(followers).where(and(eq(followers.email, email), eq(followers.channelId, ch.id)));
   const link = `${BASE_URL}/follow/confirm?token=${row.token}`;
-  await sendMail(email, `Confirm: follow ${ch.title}`, `<p>One click to follow <b>${esc(ch.title)}</b> on Curators Row. You'll get an email when new pieces arrive.</p><p><a href="${link}">${link}</a></p>`);
+  await sendMail(email, `Confirm: follow ${ch.title}`, emailShell({
+    preview: `One click to follow ${ch.title}`, heading: "Confirm your follow", sub: ch.title,
+    body: para(`One click to follow <b>${esc(ch.title)}</b>. You'll get a short email when new pieces arrive, at most once a day.`) + button("Yes, follow this channel", link)
+      + para(`<span style="font-size:14px;color:#7b775f">Button not working? Paste this into your browser:<br>${esc(link)}</span>`),
+    footer: "If you didn't ask to follow this channel, you can ignore this email and nothing will happen.",
+  }));
   res.send(page("Check your email", `<div class="msg">Check your email to confirm.</div>`));
 });
 
@@ -447,8 +453,14 @@ app.post("/api/pieces/:id/inquiry", async (req, res) => {
   if (!p.curatorEmail.endsWith("@" + SAMPLE_DOMAIN)) { // sample curators have no inbox: demo only
     const link = `${BASE_URL}/p/${p.id}`;
     await sendMail(p.curatorEmail, `Question about ${p.title}`,
-      `<p><b>${esc(b.email)}</b> asked about <a href="${link}">${esc(p.title)}</a> in ${esc(p.channelTitle)}:</p><blockquote style="margin:12px 0;padding-left:12px;border-left:3px solid #d6d3bb;white-space:pre-wrap">${esc(b.message)}</blockquote><p>Reply to this email to answer them directly.</p>`,
-      { replyTo: b.email, text: `${b.email} asked about "${p.title}" (${link}):\n\n${b.message}\n\nReply to this email to answer them directly.` });
+      emailShell({
+        preview: `${b.email} asked about ${p.title}`, heading: `A question about ${p.title}`, sub: p.channelTitle,
+        body: para(`<b>${esc(b.email)}</b> wrote:`)
+          + `<div style="margin:0 0 18px;padding:2px 0 2px 14px;border-left:3px solid #d6d3bb;white-space:pre-wrap;font-size:16px;line-height:1.6">${esc(b.message)}</div>`
+          + para("Reply to this email and your answer goes straight to them.") + button("View the piece", link),
+        footer: "Sent from the Ask about this piece form on your Curators Row channel.",
+      }),
+      { replyTo: b.email });
   }
   res.json({ sent: true });
 });

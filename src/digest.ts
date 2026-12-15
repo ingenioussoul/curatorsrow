@@ -4,6 +4,7 @@ import { channels, followers, pieces, user } from "./db/schema.js";
 import { BASE_URL } from "./config.js";
 import { sendMail } from "./mail.js";
 import { esc, money } from "./views.js";
+import { button, emailShell } from "./emailTemplate.js";
 import { thumbOf } from "./storage.js";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -18,12 +19,12 @@ function emailHtml(curator: string, ch: { title: string; slug: string }, items: 
     <div style="margin-top:8px;font-size:16px">${esc(p.title)}</div><div style="color:#7b775f;font-style:italic">${esc(money(p.priceCents))}</div></a></td>`;
   const rows: string[] = [];
   for (let i = 0; i < items.length; i += 2) rows.push(`<tr>${cell(items[i])}${items[i + 1] ? cell(items[i + 1]) : "<td></td>"}</tr>`);
-  return `<div style="font:16px/1.55 Georgia,'Iowan Old Style',serif;color:#2b2a1e;background:#f3f1e4;max-width:560px;margin:0 auto;padding:28px">
-    <div style="font-size:24px">${esc(ch.title)}</div>
-    <div style="color:#7b775f;font-style:italic;margin-bottom:20px">New from ${esc(curator)} · ${items.length} piece${items.length === 1 ? "" : "s"}</div>
-    <table width="100%" cellspacing="0" cellpadding="0" style="table-layout:fixed">${rows.join("")}</table>
-    <p><a href="${link}" style="color:#454d28">See the whole channel →</a></p>
-    <p style="color:#7b775f;font-size:13px;margin-top:32px">You follow this channel on Curators Row. <a href="${unsub}" style="color:#7b775f">Unsubscribe</a></p></div>`;
+  return emailShell({
+    preview: `${items.length} new piece${items.length === 1 ? "" : "s"} from ${curator}`,
+    heading: ch.title, sub: `New from ${curator} · ${items.length} piece${items.length === 1 ? "" : "s"}`,
+    body: `<table width="100%" cellspacing="0" cellpadding="0" style="table-layout:fixed;margin:0 -6px">${rows.join("")}</table>${button("See the whole channel", link)}`,
+    footer: `You follow this channel on Curators Row. <a href="${unsub}" style="color:#7b775f">Unsubscribe</a>`,
+  });
 }
 
 // One email per follower per channel, covering everything new since they followed.

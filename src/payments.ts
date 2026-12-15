@@ -8,6 +8,7 @@ import { BASE_URL } from "./config.js";
 import { RESERVE_MINUTES, feeFor, stripe, stripeReady, webhookReady } from "./stripe.js";
 import { SAMPLE_DOMAIN } from "./sample.js";
 import { esc, money } from "./views.js";
+import { button, emailShell, p as para, summary } from "./emailTemplate.js";
 
 type GetUser = (req: Request) => Promise<{ id: string; name: string; email: string } | null>;
 
@@ -145,15 +146,31 @@ async function onPaid(s: Record<string, any>) {
   const [c] = await db.select({ email: user.email, name: user.name }).from(user).where(eq(user.id, o.curatorId));
   const total = o.itemCents + o.shippingCents;
   const lines = `${o.pieceTitle}: ${money(o.itemCents)}${o.shippingCents ? `, shipping ${money(o.shippingCents)}` : ", free shipping"}. Total ${money(total)}.`;
+  const rows: [string, string][] = [[o.pieceTitle, money(o.itemCents)], ["Shipping", o.shippingCents ? money(o.shippingCents) : "Free"], ["Total", money(total)]];
+  const pieceUrl = `${BASE_URL}/p/${o.pieceId}`;
   if (c && !c.email.endsWith("@" + SAMPLE_DOMAIN)) {
     const you = total - o.feeCents;
-    await sendMail(c.email, `Sold: ${o.pieceTitle}`,
-      `<p>${esc(o.pieceTitle)} just sold.</p><p>${esc(lines)}</p><p>Your payout after the platform fee: <b>${esc(money(you))}</b>, sent to your Stripe account.</p><p><b>Ship to:</b><br>${esc(shipTo ?? "(no address)").replace(/\n/g, "<br>")}</p><p>Buyer: ${esc(buyer ?? "")}</p>`,
-      { text: `${o.pieceTitle} sold.\n${lines}\nYour payout: ${money(you)}\n\nShip to:\n${shipTo ?? "(no address)"}\nBuyer: ${buyer ?? ""}`, replyTo: buyer ?? undefined });
+    const sellerRows: [string, string][] = [...rows.slice(0, 2), ["Curators Row fee", `-${money(o.feeCents)}`], ["Your payout", money(you)]];
+    await sendMail(c.email, `Sold: ${o.pieceTitle}`, emailShell({
+      preview: `${o.pieceTitle} sold for ${money(total)}. Ship to ${shipTo?.split("\n")[0] ?? "the buyer"}.`,
+      heading: `${o.pieceTitle} sold`, sub: "Time to ship it",
+      body: summary(sellerRows, true)
+        + para(`Your payout of <b>${esc(money(you))}</b> goes to your Stripe account.`)
+        + `<p style="margin:0 0 6px;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#7b775f">Ship to</p>`
+        + `<p style="margin:0 0 18px;font-size:17px;line-height:1.5;color:#2b2a1e">${esc(shipTo ?? "(no address given)").replace(/\n/g, "<br>")}</p>`
+        + para(`Buyer: ${esc(buyer ?? "")}. Reply to this email to reach them.`),
+      footer: "This sale was processed through Curators Row and Stripe. Your payout details are in your Stripe dashboard.",
+    }), { replyTo: buyer ?? undefined });
   }
   if (buyer) {
-    await sendMail(buyer, `Your order: ${o.pieceTitle}`,
-      `<p>Thank you. Your purchase is confirmed.</p><p>${esc(lines)}</p><p>${esc(c?.name ?? "The curator")} will ship it to the address you gave. Reply to this email to reach them.</p>`,
-      { text: `Thank you. Your purchase is confirmed.\n${lines}\n${c?.name ?? "The curator"} will ship it to the address you gave.`, replyTo: c?.email });
+    await sendMail(buyer, `Your order: ${o.pieceTitle}`, emailShell({
+      preview: `Thank you. ${c?.name ?? "The curator"} will ship ${o.pieceTitle} to you.`,
+      heading: "Thank you for your order", sub: o.pieceTitle,
+      body: summary(rows, true)
+        + para(`${esc(c?.name ?? "The curator")} will ship this to the address you gave:`)
+        + `<p style="margin:0 0 18px;font-size:16px;line-height:1.5">${esc(shipTo ?? "").replace(/\n/g, "<br>")}</p>`
+        + para("Questions about shipping? Reply to this email and it reaches them directly.") + button("View the piece", pieceUrl),
+      footer: "This is your receipt. Payment is handled securely by Stripe.",
+    }), { replyTo: c?.email });
   }
 }

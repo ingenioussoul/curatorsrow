@@ -5,6 +5,8 @@ import { magicLink } from "better-auth/plugins";
 import { db } from "./db/index.js";
 import * as schema from "./db/schema.js";
 import { sendMail } from "./mail.js";
+import { button, emailShell, p } from "./emailTemplate.js";
+import { esc } from "./views.js";
 import { BASE_URL } from "./config.js";
 
 // Invite-only: no public sign-up. A curator row is created by an invite,
@@ -26,7 +28,13 @@ export const auth = betterAuth({
         await sendMail(
           email,
           "Your Curators Row link",
-          `<p>Open this link to get in. It works on this device for months.</p><p><a href="${url}">${url}</a></p>`,
+          emailShell({
+            preview: "Your sign-in link for Curators Row",
+            heading: "Your sign-in link",
+            body: p("Open Curators Row with the button below. It keeps you signed in on this device for months, so you won't need another link.") + button("Open Curators Row", url)
+              + p(`<span style="font-size:14px;color:#7b775f">Button not working? Paste this into your browser:<br>${esc(url)}</span>`),
+            footer: "You're getting this because a Curators Row invite or sign-in was requested for this address. If that wasn't you, you can ignore this email.",
+          }),
         );
       },
     }),
