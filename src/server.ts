@@ -542,7 +542,7 @@ h1{font:700 22px/1.2 var(--sans);text-transform:uppercase;letter-spacing:.03em;m
 .body{display:grid;grid-template-columns:1fr 1fr;gap:0.4in;margin-top:18px}
 .specs{margin:0;font:15px var(--sans)}.specs div{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid var(--line)}.specs div:first-child{border-top:1px solid var(--line)}.specs dt{font-weight:700}.specs dd{margin:0;text-align:right}
 .desc{margin:0;white-space:pre-line;font-size:15px;line-height:1.6}
-.foot{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:flex-end;gap:16px;font:15px var(--sans);color:var(--muted)}.foot b{color:var(--ink);font-weight:400}.qr{display:flex;align-items:flex-end;gap:12px}.qr svg{width:0.6in;height:0.6in;display:block;flex:none}
+.foot{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:flex-end;gap:16px;font:15px var(--sans);color:var(--muted)}.qr{display:flex}.qr svg{width:0.6in;height:0.6in;display:block;flex:none}
 @media screen and (max-width:9in){.sheet{width:auto;min-height:0;margin:0 12px 24px;padding:24px}.bar{padding:14px 12px}.fig{height:auto;aspect-ratio:1}.body{grid-template-columns:1fr}}
 @media print{body{background:none}.bar{display:none}.sheet{width:auto;min-height:10in;margin:0;padding:0.1in;box-shadow:none}}
 </style></head><body>
@@ -552,7 +552,7 @@ h1{font:700 22px/1.2 var(--sans);text-transform:uppercase;letter-spacing:.03em;m
   <div class="fig"><img src="${esc(p.imageUrl)}" alt="${esc(p.title)}"></div>
   <h1>${esc(p.title)}</h1>
   <div class="body"><dl class="specs">${specs}</dl>${p.description ? `<p class="desc">${esc(p.description)}</p>` : "<div></div>"}</div>
-  <div class="foot"><span>${esc(p.curatorName)} · ${esc(p.channelTitle)}</span><span class="qr"><b>${esc(link.replace(/^https?:\/\//, ""))}</b>${qr}</span></div>
+  <div class="foot"><span>${esc(p.curatorName)} · ${esc(p.channelTitle)}</span><span class="qr">${qr}</span></div>
 </div></body></html>`);
 });
 
