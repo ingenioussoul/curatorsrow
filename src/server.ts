@@ -435,16 +435,16 @@ app.get("/p/:id", async (req, res) => {
     ["Curator", esc(p.curatorName)],
     ["Channel", `<a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a>`],
   ].filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
-  const askForm = `<form id="ask" class="stack ask-form" hidden><input type="email" name="email" placeholder="Your email" aria-label="Your email" required>
+  const buy = !canBuy || sold ? "" : held
+    ? `<p class="held">Someone is checking out with this piece right now. If they don't finish, it will be available again shortly.</p>`
+    : `<div class="buy"><button id="buyBtn" type="button">Buy now</button><p id="buyOut"></p><p class="fine">Ships from the curator. Read the <a href="/refunds">refund policy</a>.</p></div>`;
+  const ask = sold
+    ? `<div class="ask"><h2>This piece has sold</h2><p>Follow <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a> to hear when ${esc(p.curatorName)} adds new pieces.</p></div>`
+    : `<div class="ask"><h2>Ask about this piece</h2>
+        <form id="ask" class="stack"><input type="email" name="email" placeholder="Your email" aria-label="Your email" required>
           <textarea name="message" aria-label="Message" placeholder="Hi ${esc(p.curatorName)}, I'm interested in this piece…" required maxlength="2000"></textarea>
           <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-          <button class="btn">Send message</button></form><p id="askOut"></p>`;
-  const actions = sold
-    ? `<p class="note">This piece has sold. Follow <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a> to hear when ${esc(p.curatorName)} adds new pieces.</p>`
-    : `<div class="btns">
-        <button type="button" class="btn${canBuy && !held ? " line" : ""}" id="askBtn" aria-controls="ask" aria-expanded="false">Ask about this piece</button>
-        ${canBuy ? (held ? `<p class="note held">Someone is checking out with this piece right now. If they don't finish, it will be available again shortly.</p>` : `<button type="button" class="btn" id="buyBtn">Buy now</button><p id="buyOut"></p><p class="fine">Ships from the curator. Read the <a href="/refunds">refund policy</a>.</p>`) : ""}
-      </div>${askForm}`;
+          <button>Send message</button></form><p id="askOut"></p></div>`;
   const paid = req.query.paid === "1" ? `<div class="thanks">Thank you. Your payment is in and a receipt is on its way to your email. ${esc(p.curatorName)} will ship this to you.</div>` : "";
   const og = `<meta property="og:title" content="${esc(p.title)} · ${esc(p.channelTitle)}"><meta property="og:description" content="${esc(p.priceCents != null ? money(p.priceCents) + " · " : "")}by ${esc(p.curatorName)} on Curators Row"><meta property="og:image" content="${esc(absUrl(p.imageUrl))}"><meta property="og:type" content="website">`;
   res.send(page(`${p.title} — ${p.channelTitle}`, `
@@ -455,8 +455,9 @@ app.get("/p/:id", async (req, res) => {
         <h1 class="display">${esc(p.title)}</h1>
         <dl class="specs">${specs}</dl>
         ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ""}
-        ${actions}
+        ${buy}
         <p class="fine sheet-link"><a href="/p/${esc(p.id)}/sheet" target="_blank" rel="noopener">Tear sheet</a></p>
+        ${ask}
       </div>
     </div>
     ${more ? `<h2 class="wall-head">More from ${esc(p.channelTitle)}</h2>${wall(more)}` : `<div style="height:64px"></div>`}
@@ -472,11 +473,7 @@ app.get("/p/:id", async (req, res) => {
         location.href = j.url;
       } catch (err) { out.textContent = err.message; buyBtn.disabled = false; }
     });
-    const f = document.getElementById('ask'), askBtn = document.getElementById('askBtn');
-    if (askBtn) askBtn.addEventListener('click', () => {
-      f.hidden = !f.hidden; askBtn.setAttribute('aria-expanded', String(!f.hidden));
-      if (!f.hidden) f.querySelector('input').focus();
-    });
+    const f = document.getElementById('ask');
     if (f) f.addEventListener('submit', async (e) => {
       e.preventDefault(); const out = document.getElementById('askOut'); const btn = f.querySelector('button'); btn.disabled = true; out.textContent = 'Sending…';
       const d = Object.fromEntries(new FormData(f));
@@ -484,7 +481,7 @@ app.get("/p/:id", async (req, res) => {
         const r = await fetch('/api/pieces/' + PIECE + '/inquiry', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error || 'Could not send');
-        f.replaceChildren(); if (askBtn) askBtn.remove(); out.textContent = 'Sent. ' + CURATOR + ' will reply to your email.';
+        f.replaceChildren(); out.textContent = 'Sent. ' + CURATOR + ' will reply to your email.';
       } catch (err) { out.textContent = err.message; btn.disabled = false; }
     });
     </script>`, "", og));

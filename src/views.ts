@@ -61,11 +61,9 @@ header.bare{border-bottom:0}.wall-head{font:700 15px var(--sans);letter-spacing:
 .display{font:700 22px/1.2 var(--sans);text-transform:uppercase;letter-spacing:.03em;margin:8px 0 0;overflow-wrap:anywhere}
 .specs{margin:32px 0 0;font:17px var(--sans)}.specs div{display:flex;justify-content:space-between;gap:16px;padding:13px 0;border-bottom:1px solid var(--line)}.specs dt{font-weight:700}.specs dd{margin:0;text-align:right}.specs a{text-decoration:none}.specs a:hover{text-decoration:underline}
 .split .desc{white-space:pre-line;color:var(--ink);margin:22px 0 0;max-width:none}
-.btns{display:flex;flex-direction:column;margin-top:32px}
-button.btn{height:54px;width:100%;border-radius:0;font:700 15px var(--sans);letter-spacing:.08em;text-transform:uppercase;background:var(--olive-d);color:#f7f5ea}button.btn:hover{background:var(--olive)}
-button.btn.line{background:transparent;color:var(--olive-d);border:1px solid var(--olive-d)}button.btn.line:hover{background:var(--mat)}
-.split .info input,.split .info textarea{border-radius:0}form.ask-form{margin-top:20px;max-width:none}form.ask-form[hidden]{display:none}
-.sheet-link{margin-top:20px!important}.note{margin-top:16px;color:var(--ink);max-width:none}.btns .fine{margin:14px 0 0}
+.buy{margin:28px 0 6px}.buy button{padding:9px 28px;height:42px;font-size:17px}.buy .fine{margin:8px 0 0}.split .held{margin-top:24px;font-style:italic}
+.ask{margin-top:28px;padding-top:22px;border-top:1px solid var(--line)}.ask h2{font-size:17px;font-weight:400;margin:0 0 10px}
+.sheet-link{margin-top:20px!important}
 @media(max-width:1100px){.wall-in{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:800px){.split{grid-template-columns:1fr}.split .figure{border-right:0;border-bottom:1px solid var(--line);min-height:0;padding:40px 24px}.split .figure img{max-height:60vh}.split .info{padding:28px 18px 40px}}
 @media(max-width:700px){.wall-in{grid-template-columns:repeat(2,minmax(0,1fr))}.tile{padding:14px 14px 18px}.tile b{font-size:15px}.tile span{font-size:15px}}
