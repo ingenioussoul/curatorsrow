@@ -65,7 +65,7 @@ header.bare{border-bottom:0}.wall-head{font:700 15px var(--sans);letter-spacing:
 button.btn{height:54px;width:100%;border-radius:0;font:700 15px var(--sans);letter-spacing:.08em;text-transform:uppercase;background:var(--olive-d);color:#f7f5ea}button.btn:hover{background:var(--olive)}
 button.btn.line{background:transparent;color:var(--olive-d);border:1px solid var(--olive-d)}button.btn.line:hover{background:var(--mat)}
 .split .info input,.split .info textarea{border-radius:0}form.ask-form{margin-top:20px;max-width:none}form.ask-form[hidden]{display:none}
-.note{margin-top:16px;color:var(--ink);max-width:none}.btns .fine{margin:14px 0 0}
+.sheet-link{margin-top:20px!important}.note{margin-top:16px;color:var(--ink);max-width:none}.btns .fine{margin:14px 0 0}
 @media(max-width:1100px){.wall-in{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:800px){.split{grid-template-columns:1fr}.split .figure{border-right:0;border-bottom:1px solid var(--line);min-height:0;padding:40px 24px}.split .figure img{max-height:60vh}.split .info{padding:28px 18px 40px}}
 @media(max-width:700px){.wall-in{grid-template-columns:repeat(2,minmax(0,1fr))}.tile{padding:14px 14px 18px}.tile b{font-size:15px}.tile span{font-size:15px}}
