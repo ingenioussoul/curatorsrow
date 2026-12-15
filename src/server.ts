@@ -583,8 +583,9 @@ app.get("/admin", async (req, res) => {
     toShip: sql<number>`(select count(*)::int from ${orders} where status = 'paid' and shipped_at is null)`,
     monthCents: sql<number>`(select coalesce(sum(item_cents + shipping_cents - refunded_cents), 0)::int from ${orders} where status in ('paid','refunded') and paid_at >= date_trunc('month', now()))`,
   }).from(sql`(select 1) as one`);
-  const stat = (n: number | string, label: string, href?: string) => href ? `<a href="${href}"><b>${n}</b><span>${label}</span></a>` : `<div><b>${n}</b><span>${label}</span></div>`;
-  const stats = `<div class="stats">${stat(tot.curators, "curators", "#curs")}${stat(tot.channels, "channels", "#curs")}${stat(tot.pieces, "pieces", "#curs")}${stat(tot.followers, "followers")}${stat(tot.toShip, "to ship", "#sales-sec")}${stat(money(tot.monthCents), "monthly sales", "#sales-sec")}</div>`;
+  const pl = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const curSub = `${pl(tot.curators, "curator")} · ${pl(tot.channels, "channel")} · ${pl(tot.pieces, "piece")} · ${pl(tot.followers, "follower")}`;
+  const salesSub = `${money(tot.monthCents)} this month${tot.toShip ? ` · <b class="due">${pl(tot.toShip, "order")} to ship</b>` : ""}`;
 
   const chRows = await db.select({
     id: channels.id, slug: channels.slug, title: channels.title, curatorId: channels.curatorId,
@@ -614,12 +615,12 @@ app.get("/admin", async (req, res) => {
 
   res.send(page("Admin — Curators Row", `
     <header><div><h1>Admin</h1><p>Signed in as ${esc(u.email)}</p></div><nav><a href="/me">My channels</a></nav></header>
-    ${stats}
     <div class="msg"><h1>Invite a curator</h1>
       <form id="inv" class="inline"><input name="name" placeholder="Name" required><input type="email" name="email" placeholder="Email" required><button>Send invite</button></form>
       <p id="out"></p></div>
+    <div class="msg sec-head"><h1>Curators</h1><p class="sub">${curSub}</p></div>
     <div class="curs" id="curs">${list || `<div class="cur"><small>No curators yet.</small></div>`}</div>
-    <div class="msg" id="sales-sec" style="border-top:1px solid var(--line)"><h1>Sales</h1><p>Every order across curators. Refund all of it or just part; the buyer always gets the money back.</p><div id="sales"></div></div>
+    <div class="msg" id="sales-sec" style="border-top:1px solid var(--line)"><h1>Sales</h1><p class="sub">${salesSub}</p><p>Every order across curators. Refund all of it or just part; the buyer always gets the money back.</p><div id="sales"></div></div>
     <details class="tools" id="tools"><summary>Testing tools${stripeTestMode ? " · sandbox only" : ""}</summary>
       <div class="acts left"><button id="digest" class="ghost">Send follower digest now</button><button id="sampleAdd" class="ghost">Add sample data</button><button id="sampleDel" class="ghost">Remove sample data</button><button id="ordDel" class="ghost" hidden>Clear test orders</button></div>
       <p id="tout"></p><small id="sampleInfo"></small></details>
