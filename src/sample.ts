@@ -40,7 +40,8 @@ const sampleCuratorIds = async () =>
 export async function addSample() {
   const before = await sampleStatus();
   for (const cur of SAMPLE.curators) {
-    await db.insert(user).values({ id: randomUUID(), name: cur.name, email: cur.email, emailVerified: true }).onConflictDoNothing();
+    await db.insert(user).values({ id: randomUUID(), name: cur.name, email: cur.email, bio: cur.bio, emailVerified: true })
+      .onConflictDoUpdate({ target: user.email, set: { bio: sql`coalesce(${user.bio}, ${cur.bio})` } });
     const [u] = await db.select({ id: user.id }).from(user).where(eq(user.email, cur.email));
     for (const ch of cur.channels) {
       const slug = `${slugify(ch.title)}-sample`;

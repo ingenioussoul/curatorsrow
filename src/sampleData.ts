@@ -4,6 +4,7 @@ export const SAMPLE = {
   {
    "name": "Elena Marsh",
    "email": "elena@sample.invalid",
+   "bio": "I collect American art pottery from the years when glaze mattered more than ornament. Based in Hudson, New York.",
    "channels": [
     {
      "title": "Quiet Ceramics",
@@ -102,6 +103,7 @@ export const SAMPLE = {
   {
    "name": "Theo Alvarez",
    "email": "theo@sample.invalid",
+   "bio": "Former silversmith, now a dealer in Victorian design reform metalwork and furniture. I look for pieces that still feel modern. Austin, Texas.",
    "channels": [
     {
      "title": "Metal & Wood",
