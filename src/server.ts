@@ -580,9 +580,11 @@ app.get("/admin", async (req, res) => {
     channels: sql<number>`(select count(*)::int from ${channels} c join ${user} u on u.id = c.curator_id where u.email not like ${"%@" + SAMPLE_DOMAIN})`,
     pieces: sql<number>`(select count(*)::int from ${pieces} p join ${channels} c on c.id = p.channel_id join ${user} u on u.id = c.curator_id where u.email not like ${"%@" + SAMPLE_DOMAIN})`,
     followers: sql<number>`(select count(*)::int from ${followers} f join ${channels} c on c.id = f.channel_id join ${user} u on u.id = c.curator_id where f.confirmed_at is not null and u.email not like ${"%@" + SAMPLE_DOMAIN})`,
+    toShip: sql<number>`(select count(*)::int from ${orders} where status = 'paid' and shipped_at is null)`,
+    monthCents: sql<number>`(select coalesce(sum(item_cents + shipping_cents - refunded_cents), 0)::int from ${orders} where status in ('paid','refunded') and paid_at >= date_trunc('month', now()))`,
   }).from(sql`(select 1) as one`);
-  const stat = (n: number, label: string) => `<div><b>${n}</b><span>${label}</span></div>`;
-  const stats = `<div class="stats">${stat(tot.curators, "curators")}${stat(tot.channels, "channels")}${stat(tot.pieces, "pieces")}${stat(tot.followers, "followers")}</div>`;
+  const stat = (n: number | string, label: string, href?: string) => href ? `<a href="${href}"><b>${n}</b><span>${label}</span></a>` : `<div><b>${n}</b><span>${label}</span></div>`;
+  const stats = `<div class="stats">${stat(tot.curators, "curators", "#curs")}${stat(tot.channels, "channels", "#curs")}${stat(tot.pieces, "pieces", "#curs")}${stat(tot.followers, "followers")}${stat(tot.toShip, "to ship", "#sales-sec")}${stat(money(tot.monthCents), "monthly sales", "#sales-sec")}</div>`;
 
   const chRows = await db.select({
     id: channels.id, slug: channels.slug, title: channels.title, curatorId: channels.curatorId,
@@ -605,7 +607,7 @@ app.get("/admin", async (req, res) => {
     <div class="msg"><h1>Invite a curator</h1>
       <form id="inv" class="inline"><input name="name" placeholder="Name" required><input type="email" name="email" placeholder="Email" required><button>Send invite</button></form>
       <p id="out"></p></div>
-    <div class="curs">${list || `<div class="cur"><small>No curators yet.</small></div>`}</div>
+    <div class="curs" id="curs">${list || `<div class="cur"><small>No curators yet.</small></div>`}</div>
     <div class="msg" id="sales-sec" style="border-top:1px solid var(--line)"><h1>Sales</h1><p>Every order across curators. Refund all of it or just part; the buyer always gets the money back.</p><div id="sales"></div></div>
     <div class="msg" id="tools"><h1>Tools</h1>
       <div class="acts left"><button id="digest" class="ghost">Send follower digest now</button><button id="sampleAdd" class="ghost">Add sample data</button><button id="sampleDel" class="ghost">Remove sample data</button><button id="ordDel" class="ghost" hidden>Clear test orders</button></div>

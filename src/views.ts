@@ -31,7 +31,7 @@ form.stack{display:flex;flex-direction:column;gap:10px;max-width:440px}
 .card b{display:block;margin-top:12px;font-weight:400;font-size:17px;line-height:1.3}
 .card span{display:block;color:var(--muted);font-style:italic;font-size:15px}
 .sold img{opacity:.5}
-.stats{display:flex;justify-content:space-between;gap:16px;padding:28px 0;border-bottom:1px solid var(--line)}.stats>div:last-child{text-align:right}.stats b{display:block;font-size:34px;font-weight:400;line-height:1.1;color:var(--olive-d)}.stats span{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.stats{display:flex;justify-content:space-between;gap:16px;padding:28px 0;border-bottom:1px solid var(--line)}.stats>*:last-child{text-align:right}.stats>a{text-decoration:none;color:inherit}.stats>a:hover b{color:var(--ink)}.stats b{display:block;font-size:34px;font-weight:400;line-height:1.1;color:var(--olive-d)}.stats span{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
 .curs{border-top:1px solid var(--line)}.cur{padding:24px 0;border-bottom:1px solid var(--line)}.cur-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:16px}.cur h2{font-size:22px;font-weight:400;margin:0}
 .minis{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:16px}.mini{text-decoration:none;display:block}.mini img,.mini i{display:block;width:100%;aspect-ratio:1;object-fit:contain;padding:7%;background:var(--mat)}.mini b{display:block;font-weight:400;font-size:15px;margin-top:8px;line-height:1.3}.mini span{font-size:13px;font-style:italic;color:var(--muted)}
 .card img,.mini img,.mini i,.buy{margin:18px 0 6px}.buy button{padding:9px 28px;height:42px;font-size:16px}.held{font-style:italic}.thanks{background:var(--mat);padding:14px 18px;border-radius:12px;margin-bottom:18px}.price+small{display:block;margin-top:-2px}
@@ -67,7 +67,7 @@ header.intro{padding:10px 0 20px}header.intro p{font-size:15px;font-style:italic
 @media(max-width:600px){.shell{padding:0 18px}.top{padding-top:20px}header{padding:20px 0 16px}header h1.line{font-size:23px}h1{font-size:23px}
 .grid{grid-template-columns:repeat(2,1fr);gap:28px 12px;padding:22px 0 48px}.card b{font-size:16px}
 form.follow{width:100%}form.follow input{width:auto}.prow .acts{flex-basis:100%;justify-content:flex-start;margin-left:78px}
-header nav{flex-basis:100%}.stats{gap:12px}.stats b{font-size:28px}.stats span{font-size:11px;letter-spacing:.08em}header nav a:first-child{margin-left:0}
+header nav{flex-basis:100%}.stats{gap:18px 12px;flex-wrap:wrap}.stats>*{flex:1 1 28%}.stats>*:nth-child(3n){text-align:right}.stats>*:nth-child(3n+2){text-align:center}.stats b{font-size:28px}.stats span{font-size:11px;letter-spacing:.08em}header nav a:first-child{margin-left:0}
 .foot nav a{margin:0 16px 0 0}}`;
 
 export const page = (title: string, body: string, cls = "", head = "") =>
