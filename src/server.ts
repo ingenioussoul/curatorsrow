@@ -609,9 +609,9 @@ app.get("/admin", async (req, res) => {
       <p id="out"></p></div>
     <div class="curs" id="curs">${list || `<div class="cur"><small>No curators yet.</small></div>`}</div>
     <div class="msg" id="sales-sec" style="border-top:1px solid var(--line)"><h1>Sales</h1><p>Every order across curators. Refund all of it or just part; the buyer always gets the money back.</p><div id="sales"></div></div>
-    <div class="msg" id="tools"><h1>Tools</h1>
+    ${stripeTestMode ? `<details class="tools" id="tools"><summary>Testing tools · sandbox only</summary>
       <div class="acts left"><button id="digest" class="ghost">Send follower digest now</button><button id="sampleAdd" class="ghost">Add sample data</button><button id="sampleDel" class="ghost">Remove sample data</button><button id="ordDel" class="ghost" hidden>Clear test orders</button></div>
-      <p id="tout"></p><small id="sampleInfo"></small></div>
+      <p id="tout"></p><small id="sampleInfo"></small></details>` : ""}
     <script>
     const out = document.getElementById('out'), tout = document.getElementById('tout');
     async function call(method, url, body) {
@@ -633,7 +633,7 @@ app.get("/admin", async (req, res) => {
       const { j } = await call('GET', '/api/admin/sample');
       document.getElementById('sampleInfo').textContent = j.curators ? 'Sample data is on: ' + j.curators + ' curators, ' + j.channels + ' channels, ' + j.pieces + ' pieces.' : 'No sample data loaded.';
     }
-    sampleInfo();
+    if (document.getElementById('tools')) { sampleInfo();
     (async () => {
       const { j } = await call('GET', '/api/admin/test-orders');
       if (j.testMode) { const b = document.getElementById('ordDel'); b.hidden = false; b.textContent = 'Clear test orders (' + j.orders + ')'; }
@@ -653,6 +653,7 @@ app.get("/admin", async (req, res) => {
       const { ok, j } = await call('DELETE', '/api/admin/sample');
       tout.textContent = ok ? 'Removed ' + j.pieces + ' sample pieces.' : (j.error || 'Failed'); sampleInfo();
     });
+    }
 
     const h = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag);
       for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v); }
