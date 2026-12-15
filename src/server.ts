@@ -135,7 +135,7 @@ app.post("/follow", async (req, res) => {
   await sendMail(email, `Confirm: follow ${ch.title}`, emailShell({
     preview: `One click to follow ${ch.title}`, heading: "Confirm your follow", sub: ch.title,
     body: para(`One click to follow <b>${esc(ch.title)}</b>. You'll get a short email when new pieces arrive, at most once a day.`) + button("Yes, follow this channel", link)
-      + para(`<span style="font-size:14px;color:#7b775f">Button not working? Paste this into your browser:<br>${esc(link)}</span>`),
+      + para(`<span style="font-size:15px;color:#7b775f">Button not working? Paste this into your browser:<br>${esc(link)}</span>`),
     footer: "If you didn't ask to follow this channel, you can ignore this email and nothing will happen.",
   }));
   res.send(page("Check your email", `<div class="msg">Check your email to confirm.</div>`));
@@ -488,7 +488,7 @@ app.post("/api/pieces/:id/inquiry", async (req, res) => {
       emailShell({
         preview: `${b.email} asked about ${p.title}`, heading: `A question about ${p.title}`, sub: p.channelTitle,
         body: para(`<b>${esc(b.email)}</b> wrote:`)
-          + `<div style="margin:0 0 18px;padding:2px 0 2px 14px;border-left:3px solid #d6d3bb;white-space:pre-wrap;font-size:16px;line-height:1.6">${esc(b.message)}</div>`
+          + `<div style="margin:0 0 18px;padding:2px 0 2px 14px;border-left:3px solid #d6d3bb;white-space:pre-wrap;font-size:17px;line-height:1.6">${esc(b.message)}</div>`
           + para("Reply to this email and your answer goes straight to them.") + button("View the piece", link),
         footer: "Sent from the Ask about this piece form on your Curators Row channel.",
       }),

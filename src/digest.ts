@@ -16,7 +16,7 @@ function emailHtml(curator: string, ch: { title: string; slug: string }, items: 
   const link = `${BASE_URL}/c/${ch.slug}`;
   const cell = (p: Piece) => `<td width="50%" valign="top" style="padding:0 6px 16px">
     <a href="${link}" style="text-decoration:none;color:#2b2a1e"><div style="background:#e7e4d0;padding:10px"><img src="${esc(abs(thumbOf(p.imageUrl)))}" alt="${esc(p.title)}" width="100%" style="display:block;width:100%;height:auto"></div>
-    <div style="margin-top:8px;font-size:16px">${esc(p.title)}</div><div style="color:#7b775f;font-style:italic">${esc(money(p.priceCents))}</div></a></td>`;
+    <div style="margin-top:8px;font-size:17px">${esc(p.title)}</div><div style="color:#7b775f;font-style:italic">${esc(money(p.priceCents))}</div></a></td>`;
   const rows: string[] = [];
   for (let i = 0; i < items.length; i += 2) rows.push(`<tr>${cell(items[i])}${items[i + 1] ? cell(items[i + 1]) : "<td></td>"}</tr>`);
   return emailShell({

@@ -340,7 +340,7 @@ async function onPaid(s: Record<string, any>) {
       heading: "Thank you for your order", sub: o.pieceTitle,
       body: summary(rows, true)
         + para(`${esc(c?.name ?? "The curator")} will ship this to the address you gave:`)
-        + `<p style="margin:0 0 18px;font-size:16px;line-height:1.5">${esc(shipTo ?? "").replace(/\n/g, "<br>")}</p>`
+        + `<p style="margin:0 0 18px;font-size:17px;line-height:1.5">${esc(shipTo ?? "").replace(/\n/g, "<br>")}</p>`
         + para("Questions about shipping? Reply to this email and it reaches them directly.") + button("View the piece", pieceUrl),
       footer: "This is your receipt. Payment is handled securely by Stripe.",
     }), { replyTo: c?.email });
