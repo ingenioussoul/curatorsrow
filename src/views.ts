@@ -15,7 +15,7 @@ header{display:flex;justify-content:space-between;align-items:flex-end;gap:14px 
 h1{font-size:26px;font-weight:400;line-height:1.25;margin:0;letter-spacing:-.005em}
 header h1.line{font-size:28px}.soft{font-weight:400;font-style:italic;color:var(--muted);font-size:.64em;letter-spacing:0}
 nav a{margin-left:20px;font-size:14px;letter-spacing:.04em}
-p{margin:4px 0;color:var(--muted);max-width:62ch}small{display:block;color:var(--muted)}
+p{margin:4px 0;color:var(--muted);max-width:62ch}small{display:block;color:var(--muted)}small.tip{font-size:13px;font-style:italic;margin-top:-4px}
 input{font:inherit;font-size:14px;padding:6px 11px;border:1px solid #bfbb9f;border-radius:12px;background:#faf9f0;color:var(--ink);min-width:0}
 textarea{font:inherit;font-size:14px;padding:7px 11px;border:1px solid #bfbb9f;border-radius:12px;background:#faf9f0;color:var(--ink);min-height:90px;resize:vertical;min-width:0}
 textarea:focus,input:focus{outline:2px solid var(--olive);outline-offset:1px;border-color:var(--olive)}input::placeholder{color:#a19d85}

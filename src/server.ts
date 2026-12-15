@@ -294,6 +294,7 @@ app.get("/me", async (req, res) => {
       } },
         h('input', { name: 'title', placeholder: 'Title', required: '' }),
         ME.storageReady ? file : h('input', { name: 'imageUrl', type: 'url', placeholder: 'Photo link (https://…)', required: '' }),
+        ME.storageReady ? h('small', { class: 'tip' }, 'Tip: cut-outs look best. On iPhone, touch and hold the piece in a photo, tap Share, then Save Image, and pick that one.') : null,
         ME.storageReady ? preview : null,
         h('input', { name: 'price', type: 'number', min: '0', step: '0.01', placeholder: 'Price in dollars (optional)', inputmode: 'decimal' }),
         h('input', { name: 'shipping', type: 'number', min: '0', step: '0.01', placeholder: 'Shipping in dollars (0 or blank = free)', inputmode: 'decimal' }),
