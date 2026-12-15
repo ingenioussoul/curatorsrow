@@ -48,7 +48,8 @@ export const thumbOf = (url: string) => (IMG_PATH.test(url) ? url.replace(/\.jpg
 // and a grid-size JPEG. Returns the path the app serves the photo from.
 export async function savePhoto(input: Buffer): Promise<string> {
   if (!s3) throw new Error("Photo storage is not configured");
-  const base = sharp(input, { failOn: "none" }).rotate();
+  // Cut-outs (transparent PNG/HEIC) sit on the card's mat colour instead of turning black in JPEG.
+  const base = sharp(input, { failOn: "none" }).rotate().flatten({ background: "#e7e4d0" });
   const [full, thumb] = await Promise.all([
     base.clone().resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 82, mozjpeg: true }).toBuffer(),
     base.clone().resize({ width: 600, height: 600, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 78, mozjpeg: true }).toBuffer(),
