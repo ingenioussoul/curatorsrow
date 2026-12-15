@@ -24,7 +24,10 @@ export const auth = betterAuth({
     magicLink({
       disableSignUp: true,
       expiresIn: 60 * 60 * 24 * 7,
-      sendMagicLink: async ({ email, url }) => {
+      sendMagicLink: async ({ email, url: verifyUrl }) => {
+        // Send people to our own page first; see /signin/open.
+        const v = new URL(verifyUrl);
+        const url = `${BASE_URL}/signin/open?token=${encodeURIComponent(v.searchParams.get("token") ?? "")}&next=${encodeURIComponent(v.searchParams.get("callbackURL") ?? "/me")}`;
         await sendMail(
           email,
           "Your Curators Row link",
