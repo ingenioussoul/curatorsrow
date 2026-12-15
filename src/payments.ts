@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Router, type Request, type Response } from "express";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "./db/index.js";
 import { channels, orders, payoutAccounts, pieces, user } from "./db/schema.js";
@@ -29,7 +29,7 @@ export async function payoutStatus(curatorId: string) {
   return { enabled: true, connected: !!row, ready: !!row?.chargesEnabled };
 }
 
-export const paymentsRouter = (getUser: GetUser) => {
+export const paymentsRouter = (getUser: GetUser, isAdmin: (email: string) => boolean) => {
   const r = Router();
 
   // Curator -> Stripe's own onboarding page (identity, bank, tax). Used as the button target and as Stripe's refresh link.
@@ -67,8 +67,9 @@ export const paymentsRouter = (getUser: GetUser) => {
       id: orders.id, pieceId: orders.pieceId, title: orders.pieceTitle, imageUrl: pieces.imageUrl, buyerEmail: orders.buyerEmail,
       itemCents: orders.itemCents, shippingCents: orders.shippingCents, feeCents: orders.feeCents,
       shipTo: orders.shipTo, paidAt: orders.paidAt, shippedAt: orders.shippedAt, tracking: orders.tracking,
+      status: orders.status, refundedAt: orders.refundedAt,
     }).from(orders).innerJoin(pieces, eq(pieces.id, orders.pieceId))
-      .where(and(eq(orders.curatorId, u.id), eq(orders.status, "paid"))).orderBy(desc(orders.paidAt));
+      .where(and(eq(orders.curatorId, u.id), inArray(orders.status, ["paid", "refunded"]))).orderBy(desc(orders.paidAt));
     res.json({ orders: rows });
   });
 
@@ -114,7 +115,9 @@ export const paymentsRouter = (getUser: GetUser) => {
       function card(o) {
         const total = o.itemCents + o.shippingCents, payout = total - o.feeCents;
         const act = h('div', { class: 'act' });
-        if (o.shippedAt) {
+        if (o.status === 'refunded') {
+          act.append(h('small', {}, 'Refunded ' + day(o.refundedAt)));
+        } else if (o.shippedAt) {
           act.append(h('small', {}, 'Shipped ' + day(o.shippedAt)), o.tracking ? h('small', {}, o.tracking) : null);
         } else {
           const open = () => {
@@ -141,13 +144,78 @@ export const paymentsRouter = (getUser: GetUser) => {
         const root = document.getElementById('orders');
         const r = await fetch('/api/orders'); const j = await r.json();
         root.replaceChildren();
-        const open = j.orders.filter((o) => !o.shippedAt), done = j.orders.filter((o) => o.shippedAt);
+        const live = j.orders.filter((o) => o.status === 'paid'), refunded = j.orders.filter((o) => o.status === 'refunded');
+        const open = live.filter((o) => !o.shippedAt), done = live.filter((o) => o.shippedAt);
         if (!j.orders.length) { root.append(h('div', { class: 'msg' }, h('p', {}, 'No orders yet. When a piece sells, it shows up here with the shipping address.'))); return; }
         if (open.length) root.append(h('div', { class: 'sec' }, 'To ship (' + open.length + ')'), ...open.map(card));
         if (done.length) root.append(h('div', { class: 'sec' }, 'Shipped'), ...done.map(card));
+        if (refunded.length) root.append(h('div', { class: 'sec' }, 'Refunded'), ...refunded.map(card));
       }
       load();
       </script>`));
+  });
+
+  // --- Admin: every sale across curators, and the refund button ---
+  r.get("/api/admin/orders", async (req, res) => {
+    const u = await getUser(req);
+    if (!u || !isAdmin(u.email)) return void res.status(403).json({ error: "Admins only" });
+    const rows = await db.select({
+      id: orders.id, pieceId: orders.pieceId, title: orders.pieceTitle, buyerEmail: orders.buyerEmail, curator: user.name,
+      itemCents: orders.itemCents, shippingCents: orders.shippingCents, feeCents: orders.feeCents,
+      status: orders.status, paidAt: orders.paidAt, shippedAt: orders.shippedAt, refundedAt: orders.refundedAt, refundMode: orders.refundMode,
+    }).from(orders).innerJoin(user, eq(user.id, orders.curatorId))
+      .where(and(inArray(orders.status, ["paid", "refunded"]), sql`${user.email} not like ${"%@" + SAMPLE_DOMAIN}`)).orderBy(desc(orders.paidAt));
+    res.json({ orders: rows });
+  });
+
+  // Full refund to the buyer, always. `absorb`: Curators Row pays it from its own balance and the curator keeps
+  // their payout. `recover`: the curator's share is pulled back from their Stripe balance (reverse_transfer).
+  r.post("/api/admin/orders/:id/refund", async (req, res) => {
+    const u = await getUser(req);
+    if (!u || !isAdmin(u.email)) return void res.status(403).json({ error: "Admins only" });
+    if (!stripeReady) return void res.status(503).json({ error: "Stripe isn't switched on." });
+    const b = z.object({ mode: z.enum(["absorb", "recover"]), relist: z.boolean().optional(), note: z.string().trim().max(300).optional() }).parse(req.body ?? {});
+    // Claim the order first so a double click can't refund twice.
+    const [o] = await db.update(orders).set({ status: "refunded", refundedAt: new Date(), refundMode: b.mode, refundNote: b.note || null })
+      .where(and(eq(orders.id, req.params.id), eq(orders.status, "paid"))).returning();
+    if (!o) return void res.status(409).json({ error: "This order isn't refundable (already refunded, or not paid)." });
+    const undo = () => db.update(orders).set({ status: "paid", refundedAt: null, refundMode: null, refundNote: null }).where(eq(orders.id, o.id));
+    try {
+      let pi = o.stripePaymentIntent;
+      if (!pi) { // orders paid before we stored it
+        const sess = await stripe.checkout.sessions.retrieve(o.stripeSessionId);
+        pi = typeof sess.payment_intent === "string" ? sess.payment_intent : sess.payment_intent?.id ?? null;
+        if (pi) await db.update(orders).set({ stripePaymentIntent: pi }).where(eq(orders.id, o.id));
+      }
+      if (!pi) throw new Error("No payment found for this order in Stripe.");
+      await stripe.refunds.create({ payment_intent: pi, ...(b.mode === "recover" ? { reverse_transfer: true } : {}), metadata: { orderId: o.id, mode: b.mode } },
+        { idempotencyKey: `refund-${o.id}-${b.mode}` });
+    } catch (e) {
+      await undo();
+      const msg = (e as Error).message;
+      console.error("[stripe] refund failed:", msg);
+      return void res.status(502).json({ error: b.mode === "recover" ? `Stripe couldn't pull it back from the curator: ${msg}. You can refund again and absorb it instead.` : `Stripe refused the refund: ${msg}` });
+    }
+    const relist = b.relist ?? !o.shippedAt;
+    if (relist) await db.update(pieces).set({ status: "available", reservedUntil: null }).where(eq(pieces.id, o.pieceId));
+    const total = o.itemCents + o.shippingCents;
+    const [c] = await db.select({ email: user.email, name: user.name }).from(user).where(eq(user.id, o.curatorId));
+    try {
+      if (o.buyerEmail) await sendMail(o.buyerEmail, `Refund: ${o.pieceTitle}`, emailShell({
+        preview: `${money(total)} is on its way back to you.`, heading: "Your refund is on its way", sub: o.pieceTitle,
+        body: summary([["Refunded", money(total)]], true) + para("The full amount goes back to the card you paid with. Banks usually take 5 to 10 business days to show it.") + (b.note ? para(esc(b.note)) : ""),
+        footer: "Questions? Reply to this email.",
+      }), { replyTo: undefined });
+      if (c && !c.email.endsWith("@" + SAMPLE_DOMAIN)) await sendMail(c.email, `Refunded: ${o.pieceTitle}`, emailShell({
+        preview: `${o.pieceTitle} was refunded to the buyer.`, heading: `${o.pieceTitle} was refunded`, sub: "Order cancelled",
+        body: para(b.mode === "recover"
+          ? `The buyer was refunded ${esc(money(total))}. Your share of the sale was returned from your Stripe balance.`
+          : `The buyer was refunded ${esc(money(total))}. <b>Curators Row covered the cost</b>, so your payout is unchanged.`)
+          + (b.note ? para(`Note: ${esc(b.note)}`) : "") + (relist ? para("The piece is back on sale.") : ""),
+        footer: "Questions about this refund? Reply to this email.",
+      }), { replyTo: u.email });
+    } catch (e) { console.error("[refund] email failed:", (e as Error).message); }
+    res.json({ ok: true, relisted: relist });
   });
 
   // Buyer -> Stripe Checkout. One-of-a-kind: the piece is held for the checkout window.
@@ -230,7 +298,8 @@ async function onPaid(s: Record<string, any>) {
   const shipTo = ship ? [ship.name, a?.line1, a?.line2, [a?.city, a?.state, a?.postal_code].filter(Boolean).join(" "), a?.country].filter(Boolean).join("\n") : null;
   const buyer: string | null = s.customer_details?.email ?? null;
   // Idempotent: only the first delivery flips pending -> paid.
-  const [o] = await db.update(orders).set({ status: "paid", paidAt: new Date(), buyerEmail: buyer, shipTo })
+  const pi = typeof s.payment_intent === "string" ? s.payment_intent : s.payment_intent?.id ?? null;
+  const [o] = await db.update(orders).set({ status: "paid", paidAt: new Date(), buyerEmail: buyer, shipTo, stripePaymentIntent: pi })
     .where(and(eq(orders.stripeSessionId, s.id), sql`${orders.status} <> 'paid'`)).returning();
   if (!o) return;
   await db.update(pieces).set({ status: "sold", reservedUntil: null }).where(eq(pieces.id, o.pieceId));

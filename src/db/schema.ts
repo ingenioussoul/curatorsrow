@@ -72,11 +72,15 @@ export const orders = pgTable(
     feeCents: integer("fee_cents").notNull().default(0),
     stripeSessionId: text("stripe_session_id").notNull(),
     shipTo: text("ship_to"), // buyer name + address as text, for the curator
-    status: text("status", { enum: ["pending", "paid", "expired"] }).notNull().default("pending"),
+    status: text("status", { enum: ["pending", "paid", "expired", "refunded"] }).notNull().default("pending"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
     paidAt: timestamp("paid_at"),
     shippedAt: timestamp("shipped_at"),
     tracking: text("tracking"), // carrier + number, free text, shown to the buyer
+    stripePaymentIntent: text("stripe_payment_intent"),
+    refundedAt: timestamp("refunded_at"),
+    refundMode: text("refund_mode", { enum: ["absorb", "recover"] }), // who bore the cost
+    refundNote: text("refund_note"),
   },
   (t) => [uniqueIndex("orders_session_uq").on(t.stripeSessionId), index("orders_piece_idx").on(t.pieceId)],
 );

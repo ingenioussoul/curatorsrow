@@ -30,7 +30,7 @@ app.use(express.urlencoded({ extended: false }));
 const getUser = async (req: Request) =>
   (await auth.api.getSession({ headers: fromNodeHeaders(req.headers) }))?.user ?? null;
 
-app.use(paymentsRouter((req) => getUser(req)));
+app.use(paymentsRouter((req) => getUser(req), (email) => ADMINS.includes(email.toLowerCase())));
 
 const needCurator = async (req: Request, res: Response, next: NextFunction) => {
   const u = await getUser(req);
@@ -145,7 +145,7 @@ app.patch("/api/channels/:id", needCurator, async (req, res) => {
 app.delete("/api/channels/:id", needCurator, async (req, res) => {
   const [ch] = await db.select().from(channels).where(and(eq(channels.id, req.params.id), eq(channels.curatorId, res.locals.user.id)));
   if (!ch) return void res.status(404).json({ error: "Channel not found" });
-  const [sold] = await db.select({ n: sql<number>`count(*)::int` }).from(orders).innerJoin(pieces, eq(pieces.id, orders.pieceId)).where(and(eq(pieces.channelId, ch.id), eq(orders.status, "paid")));
+  const [sold] = await db.select({ n: sql<number>`count(*)::int` }).from(orders).innerJoin(pieces, eq(pieces.id, orders.pieceId)).where(and(eq(pieces.channelId, ch.id), inArray(orders.status, ["paid", "refunded"])));
   if (sold.n) return void res.status(409).json({ error: "This channel has sold pieces, so it can't be deleted: your order records live here. You can edit it or mark pieces available instead." });
   const imgs = await db.select({ imageUrl: pieces.imageUrl }).from(pieces).where(eq(pieces.channelId, ch.id));
   await db.delete(channels).where(eq(channels.id, ch.id)); // pieces and followers go with it
@@ -204,7 +204,7 @@ app.patch("/api/pieces/:id", needCurator, async (req, res) => {
 
 app.delete("/api/pieces/:id", needCurator, async (req, res) => {
   if (!(await ownedPiece(req.params.id, res.locals.user.id))) return void res.status(404).json({ error: "Piece not found" });
-  const [hasOrder] = await db.select({ id: orders.id }).from(orders).where(and(eq(orders.pieceId, req.params.id), eq(orders.status, "paid")));
+  const [hasOrder] = await db.select({ id: orders.id }).from(orders).where(and(eq(orders.pieceId, req.params.id), inArray(orders.status, ["paid", "refunded"])));
   if (hasOrder) return void res.status(409).json({ error: "This piece has an order, so it can't be deleted: the order record lives here." });
   const [gone] = await db.delete(pieces).where(eq(pieces.id, req.params.id)).returning({ imageUrl: pieces.imageUrl });
   if (gone) await deletePhoto(gone.imageUrl);
@@ -579,6 +579,7 @@ app.get("/admin", async (req, res) => {
       <form id="inv" class="inline"><input name="name" placeholder="Name" required><input type="email" name="email" placeholder="Email" required><button>Send invite</button></form>
       <p id="out"></p></div>
     <div class="curs">${list || `<div class="cur"><small>No curators yet.</small></div>`}</div>
+    <div class="msg" style="border-top:1px solid var(--line)"><h1>Sales</h1><p>Every order across curators. Refunds always go back to the buyer in full.</p><div id="sales"></div></div>
     <div class="msg"><h1>Tools</h1>
       <div class="acts left"><button id="digest" class="ghost">Send follower digest now</button><button id="sampleAdd" class="ghost">Add sample data</button><button id="sampleDel" class="ghost">Remove sample data</button></div>
       <p id="tout"></p><small id="sampleInfo"></small></div>
@@ -613,6 +614,45 @@ app.get("/admin", async (req, res) => {
       const { ok, j } = await call('DELETE', '/api/admin/sample');
       tout.textContent = ok ? 'Removed ' + j.pieces + ' sample pieces.' : (j.error || 'Failed'); sampleInfo();
     });
+
+    const h = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v); }
+      for (const c of kids.flat()) if (c != null) e.append(c); return e; };
+    const money = (c) => '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0 });
+    const day = (d) => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    function refundPanel(o, slot) {
+      const total = o.itemCents + o.shippingCents, name = 'mode' + o.id;
+      const absorb = h('input', { type: 'radio', name, value: 'absorb', checked: '' });
+      const recover = h('input', { type: 'radio', name, value: 'recover' });
+      const relist = h('input', { type: 'checkbox' }); relist.checked = !o.shippedAt;
+      const note = h('input', { placeholder: 'Reason (optional, included in the emails)', maxlength: '300' });
+      const msg = h('small', {});
+      const go = h('button', { onclick: async () => {
+        if (!confirm('Refund ' + money(total) + ' to ' + (o.buyerEmail || 'the buyer') + '? This cannot be undone.')) return;
+        go.disabled = true; msg.textContent = 'Refunding…';
+        const mode = recover.checked ? 'recover' : 'absorb';
+        const { ok, j } = await call('POST', '/api/admin/orders/' + o.id + '/refund', { mode, relist: relist.checked, note: note.value || undefined });
+        if (ok) { loadSales(); } else { msg.textContent = j.error || 'Failed'; go.disabled = false; }
+      } }, 'Refund ' + money(total));
+      slot.replaceChildren(h('div', { class: 'refund' },
+        h('label', {}, absorb, ' I will absorb the cost. The curator keeps their payout.'),
+        h('label', {}, recover, ' Recover it from the curator. It comes out of their Stripe balance.'),
+        h('label', {}, relist, ' Put the piece back on sale'),
+        note, h('div', { class: 'acts left' }, go, h('button', { class: 'ghost', onclick: () => slot.replaceChildren() }, 'Cancel')), msg));
+    }
+    async function loadSales() {
+      const root = document.getElementById('sales'); const { j } = await call('GET', '/api/admin/orders');
+      root.replaceChildren();
+      if (!j.orders || !j.orders.length) { root.append(h('small', {}, 'No sales yet.')); return; }
+      for (const o of j.orders) {
+        const total = o.itemCents + o.shippingCents; const slot = h('div', {});
+        const status = o.status === 'refunded' ? 'Refunded ' + day(o.refundedAt) + (o.refundMode === 'recover' ? ' (recovered from curator)' : ' (absorbed)') : (o.shippedAt ? 'Shipped' : 'Paid, not shipped');
+        root.append(h('div', { class: 'sale' },
+          h('div', {}, h('b', {}, o.title), h('small', {}, day(o.paidAt) + ' · ' + o.curator + ' to ' + (o.buyerEmail || 'buyer')), h('small', {}, money(total) + ' · ' + status)),
+          o.status === 'paid' ? h('button', { class: 'ghost', onclick: () => refundPanel(o, slot) }, 'Refund') : null, slot));
+      }
+    }
+    loadSales();
     document.getElementById('digest').addEventListener('click', async () => {
       tout.textContent = 'Sending…'; const { ok, j } = await call('POST', '/api/admin/digest');
       tout.textContent = ok ? 'Digest: ' + j.pieces + ' new piece(s) in ' + j.channels + ' channel(s), ' + j.emails + ' email(s) sent' + (j.failed ? ', ' + j.failed + ' failed' : '') + '.' : (j.error || 'Failed');
