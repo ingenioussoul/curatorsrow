@@ -4,6 +4,7 @@ import express, { type Request, type Response, type NextFunction } from "express
 import { toNodeHandler, fromNodeHeaders } from "better-auth/node";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
+import QRCode from "qrcode";
 import { auth } from "./auth.js";
 import { db } from "./db/index.js";
 import { channels, followers, orders, payoutAccounts, pieces, session, user } from "./db/schema.js";
@@ -292,6 +293,7 @@ app.get("/me", async (req, res) => {
         info,
         h('div', { class: 'acts' },
           h('button', { class: 'ghost', onclick: edit }, 'Price & shipping'),
+          h('a', { href: '/p/' + p.id + '/sheet', target: '_blank' }, 'Tear sheet'),
           h('button', { class: 'ghost', onclick: async () => { try { await api('PATCH', '/api/pieces/' + p.id, { status: p.status === 'sold' ? 'available' : 'sold' }); reload(); } catch (err) { alert(err.message); } } }, p.status === 'sold' ? 'Mark available' : 'Mark sold'),
           h('button', { class: 'ghost', onclick: async () => { if (!confirm('Delete "' + p.title + '"?')) return; try { await api('DELETE', '/api/pieces/' + p.id); reload(); } catch (err) { alert(err.message); } } }, 'Delete')),
         h('div', { class: 'edit-slot' }, editBox));
@@ -485,6 +487,48 @@ app.get("/p/:id", async (req, res) => {
       } catch (err) { out.textContent = err.message; btn.disabled = false; }
     });
     </script>`, "", og));
+});
+
+// --- Tear sheet: one printable page per piece, for a curator to hand or send to a client. ---
+app.get("/p/:id/sheet", async (req, res) => {
+  const p = await loadPiece(req.params.id);
+  if (!p) return void res.status(404).send(page("Not found", `<div class="msg">No such piece.</div>`));
+  const link = `${BASE_URL}/p/${p.id}`;
+  const specs = [
+    ["Price", p.status === "sold" ? "Sold" : p.priceCents != null ? money(p.priceCents) : "Price on request"],
+    ["Shipping", p.status === "sold" || p.priceCents == null ? "" : p.shippingCents ? money(p.shippingCents) : "Free"],
+    ["Curator", p.curatorName],
+    ["Channel", p.channelTitle],
+  ].filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("");
+  const date = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "America/Chicago" });
+  const qr = await QRCode.toString(link, { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#2b2a1e", light: "#0000" } });
+  res.send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(p.title)} — Tear sheet</title><style>
+@page{size:letter;margin:0.5in}
+:root{--bg:#f3f1e4;--mat:#e7e4d0;--ink:#2b2a1e;--muted:#7b775f;--line:#d6d3bb;--olive:#5b6535;--olive-d:#454d28;--sans:"Helvetica Neue",Helvetica,Arial,system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:#dcd9c4;color:var(--ink);font:17px/1.6 Georgia,'Iowan Old Style',Palatino,serif;-webkit-font-smoothing:antialiased;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.bar{display:flex;justify-content:space-between;align-items:center;max-width:8.5in;margin:0 auto;padding:18px 0;font:15px var(--sans)}.bar a{color:var(--olive-d)}
+.bar button{font:700 15px var(--sans);letter-spacing:.08em;text-transform:uppercase;height:44px;padding:0 24px;border:0;background:var(--olive-d);color:#f7f5ea;cursor:pointer}.bar button:hover{background:var(--olive)}
+.sheet{width:8.5in;min-height:11in;margin:0 auto 40px;background:var(--bg);padding:0.6in;display:flex;flex-direction:column;box-shadow:0 10px 30px rgba(43,42,30,.15)}
+.head{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:14px;border-bottom:1px solid var(--line);font:15px var(--sans)}
+.mark{letter-spacing:.16em;text-transform:uppercase;color:var(--olive-d)}.head span:last-child{color:var(--muted)}
+.fig{background:var(--mat);margin:28px 0 0;height:5.4in;display:flex;align-items:center;justify-content:center;padding:0.45in}
+.fig img{max-width:100%;max-height:100%;object-fit:contain;display:block}
+h1{font:700 22px/1.2 var(--sans);text-transform:uppercase;letter-spacing:.03em;margin:28px 0 0}
+.body{display:grid;grid-template-columns:1fr 1fr;gap:0.4in;margin-top:18px}
+.specs{margin:0;font:15px var(--sans)}.specs div{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid var(--line)}.specs div:first-child{border-top:1px solid var(--line)}.specs dt{font-weight:700}.specs dd{margin:0;text-align:right}
+.desc{margin:0;white-space:pre-line;font-size:15px;line-height:1.6}
+.foot{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:flex-end;gap:16px;font:15px var(--sans);color:var(--muted)}.foot b{color:var(--ink);font-weight:400}.qr{display:flex;align-items:flex-end;gap:12px}.qr svg{width:0.6in;height:0.6in;display:block;flex:none}
+@media screen and (max-width:9in){.sheet{width:auto;min-height:0;margin:0 12px 24px;padding:24px}.bar{padding:14px 12px}.fig{height:auto;aspect-ratio:1}.body{grid-template-columns:1fr}}
+@media print{body{background:none}.bar{display:none}.sheet{width:auto;min-height:10in;margin:0;padding:0.1in;box-shadow:none}}
+</style></head><body>
+<div class="bar"><a href="/p/${esc(p.id)}">← Back to the piece</a><button type="button" onclick="print()">Print or save as PDF</button></div>
+<div class="sheet">
+  <div class="head"><span class="mark">Curators Row</span><span>${esc(date)}</span></div>
+  <div class="fig"><img src="${esc(p.imageUrl)}" alt="${esc(p.title)}"></div>
+  <h1>${esc(p.title)}</h1>
+  <div class="body"><dl class="specs">${specs}</dl>${p.description ? `<p class="desc">${esc(p.description)}</p>` : "<div></div>"}</div>
+  <div class="foot"><span>${esc(p.curatorName)} · ${esc(p.channelTitle)}</span><span class="qr"><b>${esc(link.replace(/^https?:\/\//, ""))}</b>${qr}</span></div>
+</div></body></html>`);
 });
 
 app.post("/api/pieces/:id/inquiry", async (req, res) => {
