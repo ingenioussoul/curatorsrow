@@ -252,7 +252,7 @@ app.delete("/api/pieces/:id", needCurator, async (req, res) => {
 // --- Curator home: page (rendered client-side from /api/me; all text via textContent) ---
 app.get("/me", async (req, res) => {
   const u = await getUser(req);
-  if (!u) return void res.redirect("/signin?next=/me");
+  if (!u) return void res.redirect(signinUrl(req, "/me"));
   res.send(page("Your channels — Curators Row", `
     <header><div><h1>Your channels</h1><p>${esc(u.email)}</p></div></header>
     <div class="msg"><h1>Your name</h1><p>Shown on every channel you publish.</p>
@@ -645,11 +645,28 @@ app.get("/refunds", (_req, res) => void res.send(page("Refund policy — Curator
 // --- Sign-in + admin pages (HTML) ---
 const safeNext = (n: unknown) => (typeof n === "string" && /^\/[^/\\]/.test(n) ? n : "/me");
 
+// A failed sign-in link lands on the page it was for with ?error=…; carry that to the sign-in page so it can say so.
+const signinUrl = (req: express.Request, next: string) =>
+  `/signin?next=${encodeURIComponent(next)}${typeof req.query.error === "string" ? `&error=${encodeURIComponent(req.query.error)}` : ""}`;
+
+// The emailed link opens this page, and only the tap on its button uses the
+// one-time token. Email link-checkers that open links ahead of the reader
+// would otherwise use it up, and the real tap would then fail.
+app.get("/signin/open", (req, res) => {
+  const token = typeof req.query.token === "string" ? req.query.token : "";
+  if (!/^[A-Za-z0-9_-]{8,200}$/.test(token)) return void res.redirect("/signin?error=INVALID_TOKEN");
+  res.set("X-Robots-Tag", "noindex").send(page("Sign in — Curators Row", `
+    <header><div><h1>Welcome back</h1><p>Tap below to finish signing in on this device.</p></div></header>
+    <div class="msg"><form method="get" action="/api/auth/magic-link/verify"><input type="hidden" name="token" value="${esc(token)}"><input type="hidden" name="callbackURL" value="${esc(safeNext(req.query.next))}"><button>Open Curators Row</button></form></div>`));
+});
+
 app.get("/signin", (req, res) => {
   const next = safeNext(req.query.next);
+  const failed = typeof req.query.error === "string"
+    ? `<p style="color:var(--ink);margin:0 0 12px">That sign-in link has expired or was already used. Enter your email for a fresh one.</p>` : "";
   res.send(page("Sign in — Curators Row", `
     <header><div><h1>Sign in</h1><p>Invite only. Enter the email you were invited with and we'll send a link. No password.</p></div></header>
-    <div class="msg"><form id="f" class="follow"><input type="email" name="email" placeholder="your email" required autofocus><button>Send link</button></form><p id="out"></p></div>
+    <div class="msg">${failed}<form id="f" class="follow"><input type="email" name="email" placeholder="your email" required autofocus><button>Send link</button></form><p id="out"></p></div>
     <script>
     document.getElementById('f').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -666,7 +683,7 @@ app.get("/signin", (req, res) => {
 app.get(["/admin", "/admin/curators"], async (req, res) => {
   const onCurators = req.path === "/admin/curators";
   const u = await getUser(req);
-  if (!u) return void res.redirect(`/signin?next=${req.path}`);
+  if (!u) return void res.redirect(signinUrl(req, req.path));
   if (!ADMINS.includes(u.email.toLowerCase()))
     return void res.status(403).send(page("Not allowed", `<div class="msg">This account isn't an admin.</div>`));
 
