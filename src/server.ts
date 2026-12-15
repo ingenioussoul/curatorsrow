@@ -16,7 +16,7 @@ import { esc, money, page } from "./views.js";
 import { button, emailShell, p as para } from "./emailTemplate.js";
 import { privacyPage, refundsPage, termsPage } from "./policies.js";
 import { payoutStatus, paymentsRouter, stripeWebhook } from "./payments.js";
-import { FEE_PERCENT, stripeReady, webhookReady } from "./stripe.js";
+import { FEE_PERCENT, stripeReady, stripeTestMode, webhookReady } from "./stripe.js";
 
 import { BASE_URL } from "./config.js";
 const ADMINS = (process.env.ADMIN_EMAILS ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
@@ -496,6 +496,27 @@ app.post("/api/admin/digest", needAdmin, async (_req, res) => res.json(await run
 app.get("/api/admin/sample", needAdmin, async (_req, res) => res.json(await sampleStatus()));
 app.post("/api/admin/sample", needAdmin, async (_req, res) => res.json(await addSample()));
 app.delete("/api/admin/sample", needAdmin, async (_req, res) => res.json(await removeSample()));
+// Test orders: only while Stripe is on a sandbox key. Orders are financial records, so live mode never allows this.
+app.get("/api/admin/test-orders", needAdmin, async (_req, res) => {
+  const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(orders);
+  res.json({ testMode: stripeTestMode, orders: r?.n ?? 0 });
+});
+app.delete("/api/admin/test-orders", needAdmin, async (_req, res) => {
+  if (!stripeTestMode) return res.status(403).json({ error: "Orders can only be cleared while Stripe is using sandbox keys." });
+  const out = await db.transaction(async (tx) => {
+    const ids = await tx.selectDistinct({ id: orders.pieceId }).from(orders);
+    const pieceIds = ids.map((x) => x.id);
+    let relisted = 0;
+    if (pieceIds.length) {
+      const back = await tx.update(pieces).set({ status: "available", reservedUntil: null }).where(and(inArray(pieces.id, pieceIds), eq(pieces.status, "sold"))).returning({ id: pieces.id });
+      relisted = back.length;
+      await tx.update(pieces).set({ reservedUntil: null }).where(inArray(pieces.id, pieceIds));
+    }
+    const gone = await tx.delete(orders).returning({ id: orders.id });
+    return { orders: gone.length, relisted };
+  });
+  res.json(out);
+});
 
 // Health: DB reachable and migrated? Safe to expose (no data).
 app.get("/healthz", async (_req, res) => {
@@ -587,7 +608,7 @@ app.get("/admin", async (req, res) => {
     <div class="curs">${list || `<div class="cur"><small>No curators yet.</small></div>`}</div>
     <div class="msg" style="border-top:1px solid var(--line)"><h1>Sales</h1><p>Every order across curators. Refund all of it or just part; the buyer always gets the money back.</p><div id="sales"></div></div>
     <div class="msg"><h1>Tools</h1>
-      <div class="acts left"><button id="digest" class="ghost">Send follower digest now</button><button id="sampleAdd" class="ghost">Add sample data</button><button id="sampleDel" class="ghost">Remove sample data</button></div>
+      <div class="acts left"><button id="digest" class="ghost">Send follower digest now</button><button id="sampleAdd" class="ghost">Add sample data</button><button id="sampleDel" class="ghost">Remove sample data</button><button id="ordDel" class="ghost" hidden>Clear test orders</button></div>
       <p id="tout"></p><small id="sampleInfo"></small></div>
     <script>
     const out = document.getElementById('out'), tout = document.getElementById('tout');
@@ -611,6 +632,16 @@ app.get("/admin", async (req, res) => {
       document.getElementById('sampleInfo').textContent = j.curators ? 'Sample data is on: ' + j.curators + ' curators, ' + j.channels + ' channels, ' + j.pieces + ' pieces.' : 'No sample data loaded.';
     }
     sampleInfo();
+    (async () => {
+      const { j } = await call('GET', '/api/admin/test-orders');
+      if (j.testMode) { const b = document.getElementById('ordDel'); b.hidden = false; b.textContent = 'Clear test orders (' + j.orders + ')'; }
+    })();
+    document.getElementById('ordDel').addEventListener('click', async () => {
+      if (!confirm('Delete every order and put sold pieces back on sale? This only works with Stripe sandbox keys. Money already moved in Stripe is not changed.')) return;
+      const { ok, j } = await call('DELETE', '/api/admin/test-orders');
+      tout.textContent = ok ? 'Cleared ' + j.orders + ' orders and relisted ' + j.relisted + ' pieces.' : (j.error || 'Failed');
+      const r = await call('GET', '/api/admin/test-orders'); document.getElementById('ordDel').textContent = 'Clear test orders (' + r.j.orders + ')';
+    });
     document.getElementById('sampleAdd').addEventListener('click', async () => {
       tout.textContent = 'Adding…'; const { ok, j } = await call('POST', '/api/admin/sample');
       tout.textContent = ok ? (j.added ? 'Added ' + j.added + ' sample pieces. Open the home page to browse them.' : 'Sample data is already there.') : (j.error || 'Failed'); sampleInfo();

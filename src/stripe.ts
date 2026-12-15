@@ -3,6 +3,8 @@ import Stripe from "stripe";
 // Stripe Connect: buyers pay on our platform, the curator's connected account receives the money,
 // and we keep PLATFORM_FEE_PERCENT. Keys come from Railway variables, never from code.
 export const stripeReady = !!process.env.STRIPE_SECRET_KEY;
+// Test (sandbox) keys start with sk_test_ or rk_test_. Test-data cleanup is only allowed in this mode.
+export const stripeTestMode = /^(sk|rk)_test_/.test(process.env.STRIPE_SECRET_KEY || "");
 export const webhookReady = !!process.env.STRIPE_WEBHOOK_SECRET;
 export const FEE_PERCENT = Math.min(50, Math.max(0, Number(process.env.PLATFORM_FEE_PERCENT ?? 25) || 0));
 
