@@ -328,7 +328,7 @@ async function onPaid(s: Record<string, any>) {
       heading: `${o.pieceTitle} sold`, sub: "Time to ship it",
       body: summary(sellerRows, true)
         + para(`Your payout of <b>${esc(money(you))}</b> goes to your Stripe account.`)
-        + `<p style="margin:0 0 6px;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#7b775f">Ship to</p>`
+        + `<p style="margin:0 0 6px;font-size:15px;letter-spacing:.12em;text-transform:uppercase;color:#7b775f">Ship to</p>`
         + `<p style="margin:0 0 18px;font-size:17px;line-height:1.5;color:#2b2a1e">${esc(shipTo ?? "(no address given)").replace(/\n/g, "<br>")}</p>`
         + para(`Buyer: ${esc(buyer ?? "")}. Reply to this email to reach them.`),
       footer: "This sale was processed through Curators Row and Stripe. Your payout details are in your Stripe dashboard.",
