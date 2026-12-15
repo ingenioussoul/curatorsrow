@@ -4,6 +4,7 @@ import express, { type Request, type Response, type NextFunction } from "express
 import { toNodeHandler, fromNodeHeaders } from "better-auth/node";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
+import QRCode from "qrcode";
 import { auth } from "./auth.js";
 import { db } from "./db/index.js";
 import { channels, followers, orders, payoutAccounts, pieces, session, user } from "./db/schema.js";
@@ -500,6 +501,7 @@ app.get("/p/:id/sheet", async (req, res) => {
     ["Channel", p.channelTitle],
   ].filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("");
   const date = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "America/Chicago" });
+  const qr = await QRCode.toString(link, { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#2b2a1e", light: "#0000" } });
   res.send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(p.title)} — Tear sheet</title><style>
 @page{size:letter;margin:0.5in}
 :root{--bg:#f3f1e4;--mat:#e7e4d0;--ink:#2b2a1e;--muted:#7b775f;--line:#d6d3bb;--olive:#5b6535;--olive-d:#454d28;--sans:"Helvetica Neue",Helvetica,Arial,system-ui,sans-serif}
@@ -515,7 +517,7 @@ h1{font:700 22px/1.2 var(--sans);text-transform:uppercase;letter-spacing:.03em;m
 .body{display:grid;grid-template-columns:1fr 1fr;gap:0.4in;margin-top:18px}
 .specs{margin:0;font:15px var(--sans)}.specs div{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid var(--line)}.specs div:first-child{border-top:1px solid var(--line)}.specs dt{font-weight:700}.specs dd{margin:0;text-align:right}
 .desc{margin:0;white-space:pre-line;font-size:15px;line-height:1.6}
-.foot{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:16px;font:15px var(--sans);color:var(--muted)}.foot b{color:var(--ink);font-weight:400}
+.foot{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:flex-end;gap:16px;font:15px var(--sans);color:var(--muted)}.foot b{color:var(--ink);font-weight:400}.qr{display:flex;align-items:flex-end;gap:12px}.qr svg{width:0.6in;height:0.6in;display:block;flex:none}
 @media screen and (max-width:9in){.sheet{width:auto;min-height:0;margin:0 12px 24px;padding:24px}.bar{padding:14px 12px}.fig{height:auto;aspect-ratio:1}.body{grid-template-columns:1fr}}
 @media print{body{background:none}.bar{display:none}.sheet{width:auto;min-height:10in;margin:0;padding:0.1in;box-shadow:none}}
 </style></head><body>
@@ -525,7 +527,7 @@ h1{font:700 22px/1.2 var(--sans);text-transform:uppercase;letter-spacing:.03em;m
   <div class="fig"><img src="${esc(p.imageUrl)}" alt="${esc(p.title)}"></div>
   <h1>${esc(p.title)}</h1>
   <div class="body"><dl class="specs">${specs}</dl>${p.description ? `<p class="desc">${esc(p.description)}</p>` : "<div></div>"}</div>
-  <div class="foot"><span>${esc(p.curatorName)} · ${esc(p.channelTitle)}</span><b>${esc(link.replace(/^https?:\/\//, ""))}</b></div>
+  <div class="foot"><span>${esc(p.curatorName)} · ${esc(p.channelTitle)}</span><span class="qr"><b>${esc(link.replace(/^https?:\/\//, ""))}</b>${qr}</span></div>
 </div></body></html>`);
 });
 
