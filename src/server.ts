@@ -12,7 +12,7 @@ import { setupDatabase } from "./setup.js";
 import { runDigest, startDigestScheduler } from "./digest.js";
 import { SAMPLE_DOMAIN, addSample, removeSample, sampleStatus } from "./sample.js";
 import { IMG_PATH, deletePhoto, getPhoto, savePhoto, storageCheck, storageConfig, storageReady, thumbOf } from "./storage.js";
-import { esc, money, page } from "./views.js";
+import { CLIENT_JS, esc, money, page } from "./views.js";
 import { button, emailShell, p as para } from "./emailTemplate.js";
 import { privacyPage, refundsPage, termsPage } from "./policies.js";
 import { payoutStatus, paymentsRouter, stripeWebhook } from "./payments.js";
@@ -45,6 +45,18 @@ const needAdmin = async (req: Request, res: Response, next: NextFunction) => {
   res.locals.user = u;
   next();
 };
+
+// Per-visitor rate limit (in memory): at most `max` hits per hour for each key.
+const limiter = (max: number) => {
+  const hits = new Map<string, number[]>();
+  return (key: string) => {
+    const now = Date.now(); const recent = (hits.get(key) ?? []).filter((t) => now - t < 3_600_000);
+    if (recent.length >= max) { hits.set(key, recent); return true; }
+    recent.push(now); hits.set(key, recent); return false;
+  };
+};
+const tooManyAsks = limiter(5); // "Ask about this piece" messages
+const tooManyFollows = limiter(10); // follow confirmations sent
 
 // --- Invites (admin only) ---
 app.post("/api/invites", needAdmin, async (req, res) => {
@@ -117,6 +129,8 @@ app.post("/follow", async (req, res) => {
   if (!ch) return void res.status(404).send(page("Not found", `<div class="msg">No such channel.</div>`));
   await db.insert(followers).values({ id: randomUUID(), email, channelId: ch.id, token: randomBytes(24).toString("hex") }).onConflictDoNothing();
   const [row] = await db.select().from(followers).where(and(eq(followers.email, email), eq(followers.channelId, ch.id)));
+  if (row.confirmedAt) return void res.send(page("Following", `<div class="msg">You already follow this channel.</div>`));
+  if (tooManyFollows(req.ip ?? "unknown")) return void res.status(429).send(page("Try later", `<div class="msg">Too many follow requests. Please try again later.</div>`));
   const link = `${BASE_URL}/follow/confirm?token=${row.token}`;
   await sendMail(email, `Confirm: follow ${ch.title}`, emailShell({
     preview: `One click to follow ${ch.title}`, heading: "Confirm your follow", sub: ch.title,
@@ -127,7 +141,17 @@ app.post("/follow", async (req, res) => {
   res.send(page("Check your email", `<div class="msg">Check your email to confirm.</div>`));
 });
 
+// GET shows a button; POST confirms. Mail scanners open links, so a GET must not follow anyone.
 app.get("/follow/confirm", async (req, res) => {
+  const token = String(req.query.token ?? "");
+  const [row] = await db.select({ title: channels.title, confirmedAt: followers.confirmedAt }).from(followers)
+    .innerJoin(channels, eq(channels.id, followers.channelId)).where(eq(followers.token, token));
+  if (!row) return void res.send(page("Following", `<div class="msg">That link isn't valid.</div>`));
+  if (row.confirmedAt) return void res.send(page("Following", `<div class="msg">You're following ${esc(row.title)}.</div>`));
+  res.send(page("Confirm follow", `<div class="msg"><h1>Follow ${esc(row.title)}?</h1><p>A short email when new pieces arrive, at most once a day.</p>
+    <form method="post" action="/follow/confirm?token=${esc(token)}" style="margin-top:12px"><button>Yes, follow</button></form></div>`));
+});
+app.post("/follow/confirm", async (req, res) => {
   const token = String(req.query.token ?? "");
   const [row] = await db.update(followers).set({ confirmedAt: new Date() }).where(eq(followers.token, token)).returning();
   res.send(page("Following", `<div class="msg">${row ? "You're following. We'll email you when new pieces arrive." : "That link isn't valid."}</div>`));
@@ -148,6 +172,8 @@ app.delete("/api/channels/:id", needCurator, async (req, res) => {
   if (!ch) return void res.status(404).json({ error: "Channel not found" });
   const [sold] = await db.select({ n: sql<number>`count(*)::int` }).from(orders).innerJoin(pieces, eq(pieces.id, orders.pieceId)).where(and(eq(pieces.channelId, ch.id), inArray(orders.status, ["paid", "refunded"])));
   if (sold.n) return void res.status(409).json({ error: "This channel has sold pieces, so it can't be deleted: your order records live here. You can edit it or mark pieces available instead." });
+  const [inCheckout] = await db.select({ id: pieces.id }).from(pieces).where(and(eq(pieces.channelId, ch.id), sql`${pieces.reservedUntil} > now()`));
+  if (inCheckout) return void res.status(409).json({ error: "Someone is checking out with a piece in this channel right now. Try again in half an hour." });
   const imgs = await db.select({ imageUrl: pieces.imageUrl }).from(pieces).where(eq(pieces.channelId, ch.id));
   await db.delete(channels).where(eq(channels.id, ch.id)); // pieces and followers go with it
   for (const i of imgs) await deletePhoto(i.imageUrl);
@@ -199,6 +225,10 @@ app.patch("/api/pieces/:id", needCurator, async (req, res) => {
   }).parse(req.body);
   if (!(await ownedPiece(req.params.id, res.locals.user.id))) return void res.status(404).json({ error: "Piece not found" });
   if (!Object.keys(b).length) return void res.status(400).json({ error: "Nothing to change" });
+  if (b.status === "available") {
+    const [paid] = await db.select({ id: orders.id }).from(orders).where(and(eq(orders.pieceId, req.params.id), eq(orders.status, "paid")));
+    if (paid) return void res.status(409).json({ error: "This piece sold through checkout, so it stays sold. If the sale is cancelled, the refund puts it back on sale." });
+  }
   const [row] = await db.update(pieces).set(b).where(eq(pieces.id, req.params.id)).returning();
   res.json(row);
 });
@@ -207,6 +237,8 @@ app.delete("/api/pieces/:id", needCurator, async (req, res) => {
   if (!(await ownedPiece(req.params.id, res.locals.user.id))) return void res.status(404).json({ error: "Piece not found" });
   const [hasOrder] = await db.select({ id: orders.id }).from(orders).where(and(eq(orders.pieceId, req.params.id), inArray(orders.status, ["paid", "refunded"])));
   if (hasOrder) return void res.status(409).json({ error: "This piece has an order, so it can't be deleted: the order record lives here." });
+  const [inCheckout] = await db.select({ id: pieces.id }).from(pieces).where(and(eq(pieces.id, req.params.id), sql`${pieces.reservedUntil} > now()`));
+  if (inCheckout) return void res.status(409).json({ error: "Someone is checking out with this piece right now. Try again in half an hour." });
   const [gone] = await db.delete(pieces).where(eq(pieces.id, req.params.id)).returning({ imageUrl: pieces.imageUrl });
   if (gone) await deletePhoto(gone.imageUrl);
   res.json({ deleted: true });
@@ -226,17 +258,13 @@ app.get("/me", async (req, res) => {
     <div id="payouts"></div>
     <div id="channels"></div>
     <script>
-    const h = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag);
-      for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v); }
-      for (const c of kids.flat()) if (c != null) e.append(c); return e; };
+    ${CLIENT_JS}
     async function api(method, url, body) {
       const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || ('Error ' + r.status));
       return j;
     }
-    const money = (c) => c == null ? '' : '$' + (c / 100).toLocaleString('en-US');
-    const thumb = (u) => (u.startsWith('/img/') && u.endsWith('.jpg')) ? u.slice(0, -4) + '-t.jpg' : u;
     let ME = { storageReady: false };
 
     function priceText(p) {
@@ -264,8 +292,8 @@ app.get("/me", async (req, res) => {
         info,
         h('div', { class: 'acts' },
           h('button', { class: 'ghost', onclick: edit }, 'Price & shipping'),
-          h('button', { class: 'ghost', onclick: async () => { await api('PATCH', '/api/pieces/' + p.id, { status: p.status === 'sold' ? 'available' : 'sold' }); reload(); } }, p.status === 'sold' ? 'Mark available' : 'Mark sold'),
-          h('button', { class: 'ghost', onclick: async () => { if (confirm('Delete "' + p.title + '"?')) { await api('DELETE', '/api/pieces/' + p.id); reload(); } } }, 'Delete')),
+          h('button', { class: 'ghost', onclick: async () => { try { await api('PATCH', '/api/pieces/' + p.id, { status: p.status === 'sold' ? 'available' : 'sold' }); reload(); } catch (err) { alert(err.message); } } }, p.status === 'sold' ? 'Mark available' : 'Mark sold'),
+          h('button', { class: 'ghost', onclick: async () => { if (!confirm('Delete "' + p.title + '"?')) return; try { await api('DELETE', '/api/pieces/' + p.id); reload(); } catch (err) { alert(err.message); } } }, 'Delete')),
         h('div', { class: 'edit-slot' }, editBox));
     }
 
@@ -378,12 +406,6 @@ app.get("/me", async (req, res) => {
 
 // --- Piece detail (public) + "ask about this piece" ---
 const absUrl = (u: string) => (u.startsWith("/") ? BASE_URL + u : u);
-const askHits = new Map<string, number[]>();
-const tooMany = (ip: string) => { // 5 messages per visitor per hour
-  const now = Date.now(); const recent = (askHits.get(ip) ?? []).filter((t) => now - t < 3_600_000);
-  if (recent.length >= 5) { askHits.set(ip, recent); return true; }
-  recent.push(now); askHits.set(ip, recent); return false;
-};
 
 const loadPiece = async (id: string) => {
   const [row] = await db.select({
@@ -457,7 +479,7 @@ app.get("/p/:id", async (req, res) => {
 app.post("/api/pieces/:id/inquiry", async (req, res) => {
   const b = z.object({ email: z.email(), message: z.string().trim().min(2).max(2000), website: z.string().optional() }).parse(req.body);
   if (b.website) return void res.json({ sent: true }); // hidden field filled in: a bot. Pretend it worked.
-  if (tooMany(req.ip ?? "unknown")) return void res.status(429).json({ error: "Too many messages. Please try again later." });
+  if (tooManyAsks(req.ip ?? "unknown")) return void res.status(429).json({ error: "Too many messages. Please try again later." });
   const p = await loadPiece(req.params.id);
   if (!p) return void res.status(404).json({ error: "Piece not found" });
   if (!p.curatorEmail.endsWith("@" + SAMPLE_DOMAIN)) { // sample curators have no inbox: demo only
@@ -625,6 +647,7 @@ app.get("/admin", async (req, res) => {
       <div class="acts left"><button id="digest" class="ghost">Send follower digest now</button><button id="sampleAdd" class="ghost">Add sample data</button><button id="sampleDel" class="ghost">Remove sample data</button><button id="ordDel" class="ghost" hidden>Clear test orders</button></div>
       <p id="tout"></p><small id="sampleInfo"></small></details>
     <script>
+    ${CLIENT_JS}
     const out = document.getElementById('out'), tout = document.getElementById('tout');
     async function call(method, url, body) {
       const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
@@ -667,11 +690,6 @@ app.get("/admin", async (req, res) => {
     });
     }
 
-    const h = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag);
-      for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v); }
-      for (const c of kids.flat()) if (c != null) e.append(c); return e; };
-    const money = (c) => '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0 });
-    const day = (d) => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     function refundPanel(o, slot) {
       const total = o.itemCents + o.shippingCents, left = total - (o.refundedCents || 0), name = 'mode' + o.id;
       const absorb = h('input', { type: 'radio', name, value: 'absorb', checked: '' });

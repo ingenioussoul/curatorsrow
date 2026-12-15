@@ -8,7 +8,7 @@ import { sendMail } from "./mail.js";
 import { BASE_URL } from "./config.js";
 import { RESERVE_MINUTES, feeFor, stripe, stripeReady, webhookReady } from "./stripe.js";
 import { SAMPLE_DOMAIN } from "./sample.js";
-import { esc, money, page } from "./views.js";
+import { CLIENT_JS, esc, money, page } from "./views.js";
 import { button, emailShell, p as para, summary } from "./emailTemplate.js";
 
 type GetUser = (req: Request) => Promise<{ id: string; name: string; email: string } | null>;
@@ -101,12 +101,7 @@ export const paymentsRouter = (getUser: GetUser, isAdmin: (email: string) => boo
       <header><div><h1>Orders</h1><p>What you've sold, and what still needs shipping.</p></div></header>
       <div id="orders"></div>
       <script>
-      const h = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag);
-        for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v); }
-        for (const c of kids.flat()) if (c != null) e.append(c); return e; };
-      const money = (c) => '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0 });
-      const day = (d) => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-      const thumb = (u) => (u.startsWith('/img/') && u.endsWith('.jpg')) ? u.slice(0, -4) + '-t.jpg' : u;
+      ${CLIENT_JS}
       async function ship(id, tracking) {
         const r = await fetch('/api/orders/' + id + '/ship', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tracking }) });
         const j = await r.json().catch(() => ({}));
