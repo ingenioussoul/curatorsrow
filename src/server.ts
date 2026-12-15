@@ -530,7 +530,7 @@ app.get("/p/:id/sheet", async (req, res) => {
 @page{size:letter;margin:0.5in}
 :root{--bg:#f4f1ea;--mat:#e9e4d8;--ink:#2b2a1e;--muted:#7b775f;--line:#dcd6ca;--olive:#5b6535;--olive-d:#454d28;--sans:"Helvetica Neue",Helvetica,Arial,system-ui,sans-serif}
 *{box-sizing:border-box}body{margin:0;background:#dcd9c4;color:var(--ink);font:17px/1.6 Georgia,'Iowan Old Style',Palatino,serif;-webkit-font-smoothing:antialiased;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.bar{display:flex;justify-content:space-between;align-items:center;max-width:8.5in;margin:0 auto;padding:18px 0;font:15px var(--sans)}.bar a{color:var(--olive-d)}
+.bar{display:flex;justify-content:space-between;align-items:center;max-width:8.5in;margin:0 auto;padding:18px 0;font:15px var(--sans)}.bar{gap:16px}.bar a{color:var(--olive-d);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.bar a:hover{text-decoration:underline}.bar button{flex:none}
 .bar button{width:34px;height:34px;padding:0;display:grid;place-items:center;border:0;border-radius:14px;background:var(--olive-d);color:#f7f5ea;cursor:pointer;transition:background .15s,transform .1s}.bar button:hover{background:var(--olive)}.bar button:active{transform:scale(.97)}.bar button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
 @supports(corner-shape:squircle){.bar button{corner-shape:squircle;border-radius:22px}}@media(pointer:coarse){.bar button{width:40px;height:40px}}
 .sheet{width:8.5in;min-height:11in;margin:0 auto 40px;background:var(--bg);padding:0.6in;display:flex;flex-direction:column;box-shadow:0 10px 30px rgba(43,42,30,.15)}
@@ -546,7 +546,7 @@ h1{font:700 22px/1.2 var(--sans);text-transform:uppercase;letter-spacing:.03em;m
 @media screen and (max-width:9in){.sheet{width:auto;min-height:0;margin:0 12px 24px;padding:24px}.bar{padding:14px 12px}.fig{height:auto;aspect-ratio:1}.body{grid-template-columns:1fr}}
 @media print{body{background:none}.bar{display:none}.sheet{width:auto;min-height:10in;margin:0;padding:0.1in;box-shadow:none}}
 </style></head><body>
-<div class="bar"><a href="/p/${esc(p.id)}">← Back to the piece</a><button type="button" onclick="print()" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6"/><path d="M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><path d="M7 14h10v7H7z"/></svg></button></div>
+<div class="bar"><a href="/p/${esc(p.id)}" aria-label="Back to ${esc(p.title)}">← ${esc(p.title)}</a><button type="button" onclick="print()" aria-label="Print or save as PDF" title="Print or save as PDF"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6"/><path d="M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><path d="M7 14h10v7H7z"/></svg></button></div>
 <div class="sheet">
   <div class="head"><span class="mark">Curators Row</span><span>${esc(date)}</span></div>
   <div class="fig"><img src="${esc(p.imageUrl)}" alt="${esc(p.title)}"></div>
