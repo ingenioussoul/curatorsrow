@@ -171,7 +171,7 @@ export const paymentsRouter = (getUser: GetUser, isAdmin: (email: string) => boo
 
   // Refund the buyer, in full or in part (several partial refunds are fine until the order total is reached).
   // `absorb`: Curators Row pays it from its own balance and the curator keeps their payout.
-  // `recover`: the curator's share is pulled back from their Stripe balance (reverse_transfer).
+  // `recover`: the curator's share is pulled back from their Stripe balance (reverse_transfer), and the platform fee on that part is returned to them too.
   r.post("/api/admin/orders/:id/refund", async (req, res) => {
     const u = await getUser(req);
     if (!u || !isAdmin(u.email)) return void res.status(403).json({ error: "Admins only" });
@@ -201,7 +201,7 @@ export const paymentsRouter = (getUser: GetUser, isAdmin: (email: string) => boo
         if (pi) await db.update(orders).set({ stripePaymentIntent: pi }).where(eq(orders.id, o.id));
       }
       if (!pi) throw new Error("No payment found for this order in Stripe.");
-      await stripe.refunds.create({ payment_intent: pi, amount, ...(b.mode === "recover" ? { reverse_transfer: true } : {}), metadata: { orderId: o.id, mode: b.mode } },
+      await stripe.refunds.create({ payment_intent: pi, amount, ...(b.mode === "recover" ? { reverse_transfer: true, refund_application_fee: true } : {}), metadata: { orderId: o.id, mode: b.mode } },
         { idempotencyKey: `refund-${o.id}-${b.mode}-${amount}-${cur.refundedCents}` });
     } catch (e) {
       await undo();
