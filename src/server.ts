@@ -636,13 +636,13 @@ app.get("/admin", async (req, res) => {
   }).join("");
 
   res.send(page("Admin — Curators Row", `
-    <header><div><h1>Admin</h1><p>Signed in as ${esc(u.email)}</p></div></header>
+    <header style="padding:14px 0 12px"><small>Admin · signed in as ${esc(u.email)}</small></header>
+    <div class="msg" id="sales-sec"><h1>Sales</h1><p class="sub">${salesSub}</p><p>Every order across curators. Refund all or part; it always goes back to the buyer.</p><div id="sales"></div></div>
+    <div class="msg sec-head" style="border-top:1px solid var(--line)"><h1>Curators</h1><p class="sub">${curSub}</p></div>
+    <div class="curs" id="curs">${list || `<div class="cur"><small>No curators yet.</small></div>`}</div>
     <div class="msg"><h1>Invite a curator</h1>
       <form id="inv" class="inline"><input name="name" placeholder="Name" required><input type="email" name="email" placeholder="Email" required><button>Send invite</button></form>
       <p id="out"></p></div>
-    <div class="msg sec-head"><h1>Curators</h1><p class="sub">${curSub}</p></div>
-    <div class="curs" id="curs">${list || `<div class="cur"><small>No curators yet.</small></div>`}</div>
-    <div class="msg" id="sales-sec" style="border-top:1px solid var(--line)"><h1>Sales</h1><p class="sub">${salesSub}</p><p>Every order across curators. Refund all or part; it always goes back to the buyer.</p><div id="sales"></div></div>
     <details class="tools" id="tools"><summary>Testing tools${stripeTestMode ? " · sandbox only" : ""}</summary>
       <div class="acts left"><button id="digest" class="ghost">Send follower digest now</button><button id="sampleAdd" class="ghost">Add sample data</button><button id="sampleDel" class="ghost">Remove sample data</button><button id="ordDel" class="ghost" hidden>Clear test orders</button></div>
       <p id="tout"></p><small id="sampleInfo"></small></details>
