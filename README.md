@@ -25,9 +25,6 @@ Curators pick a photo; the app orients it, strips location/camera data, stores a
 ## Follower emails
 One digest per channel per day (default 5pm America/Chicago; set `DIGEST_HOUR` / `DIGEST_TZ`). Each follower gets one email with the pieces added since they followed. Pieces are marked announced before sending, so nothing is ever sent twice. Every email has a one-click unsubscribe. Admins can send it immediately from `/admin`.
 
-## Not built yet
-Piece approval and a visual design pass.
-
 ## Payments (Stripe Connect)
 
 Buyers check out on Stripe; the money goes to the curator's connected Stripe account and Curators Row keeps `PLATFORM_FEE_PERCENT` (default 25). Curators connect their bank once from `/me` ("Set up payouts"). Each piece has a flat shipping price (0 = free). One-of-a-kind: a piece is held for the 30-minute checkout window, then sold on payment or released on expiry.
