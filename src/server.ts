@@ -456,6 +456,7 @@ app.get("/p/:id", async (req, res) => {
         <dl class="specs">${specs}</dl>
         ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ""}
         ${actions}
+        <p class="fine sheet-link"><a href="/p/${esc(p.id)}/sheet" target="_blank" rel="noopener">Tear sheet</a></p>
       </div>
     </div>
     ${more ? `<h2 class="wall-head">More from ${esc(p.channelTitle)}</h2>${wall(more)}` : `<div style="height:64px"></div>`}
