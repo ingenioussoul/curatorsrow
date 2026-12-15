@@ -113,15 +113,21 @@ app.get("/img/:file", async (req, res) => {
   f.body.pipe(res);
 });
 
+// Small round portrait; the curator's initial when there's no photo yet.
+const avatar = (name: string, image: string | null) => image
+  ? `<img class="avatar" src="${esc(thumbOf(image))}" alt="${esc(name)}">`
+  : `<span class="avatar" aria-hidden="true">${esc((name.trim()[0] ?? "?").toUpperCase())}</span>`;
+
 // --- Public: channel page ---
 app.get("/c/:slug", async (req, res) => {
   const [ch] = await db.select().from(channels).where(eq(channels.slug, req.params.slug));
   if (!ch) return void res.status(404).send(page("Not found", `<div class="msg">No such channel.</div>`));
-  const [curator] = await db.select({ name: user.name }).from(user).where(eq(user.id, ch.curatorId));
+  const [curator] = await db.select({ name: user.name, image: user.image, bio: user.bio }).from(user).where(eq(user.id, ch.curatorId));
   const items = await db.select().from(pieces).where(eq(pieces.channelId, ch.id)).orderBy(desc(pieces.createdAt));
   const cards = items.map((p) => tile(`/p/${p.id}`, thumbOf(p.imageUrl), p.title, p.status === "sold" ? "Sold" : money(p.priceCents), p.status)).join("");
   res.send(page(`${ch.title} — Curators Row`, `
-    <header class="bare"><h1 class="line"><span>${esc(ch.title)}</span> <span class="soft">by ${esc(curator?.name ?? "")}</span>${ch.description ? ` <span class="soft">/ ${esc(ch.description)}</span>` : ""}</h1>
+    <header class="bare"><div class="ch-intro"><h1 class="line"><span>${esc(ch.title)}</span> <span class="soft">by ${esc(curator?.name ?? "")}</span>${ch.description ? ` <span class="soft">/ ${esc(ch.description)}</span>` : ""}</h1>
+    ${curator?.bio || curator?.image ? `<div class="about">${avatar(curator.name, curator.image)}${curator.bio ? `<p>${esc(curator.bio)}</p>` : ""}</div>` : ""}</div>
     <div class="follow-wrap"><form class="follow" method="post" action="/follow"><input type="hidden" name="channelId" value="${esc(ch.id)}"><input type="email" name="email" placeholder="your email" aria-label="Your email" required><button>Follow</button></form><small>New pieces by email, at most once a day.</small></div></header>
     ${wall(cards)}`));
 });
@@ -206,13 +212,27 @@ app.get("/api/me", needCurator, async (_req, res) => {
     out.push({ ...c, pieces: ps, followers: fc?.n ?? 0 });
   }
   const payouts = await payoutStatus(u.id);
-  res.json({ id: u.id, name: u.name, email: u.email, payouts, feePercent: FEE_PERCENT, isAdmin: ADMINS.includes(u.email.toLowerCase()), storageReady, channels: out });
+  res.json({ id: u.id, name: u.name, email: u.email, image: u.image ?? null, bio: u.bio ?? "", payouts, feePercent: FEE_PERCENT, isAdmin: ADMINS.includes(u.email.toLowerCase()), storageReady, channels: out });
 });
 
 app.patch("/api/me", needCurator, async (req, res) => {
-  const b = z.object({ name: z.string().trim().min(1).max(80) }).parse(req.body);
-  await db.update(user).set({ name: b.name }).where(eq(user.id, res.locals.user.id));
-  res.json({ name: b.name });
+  const b = z.object({ name: z.string().trim().min(1).max(80), bio: z.string().trim().max(400).optional() }).parse(req.body);
+  const set = { name: b.name, ...(b.bio !== undefined ? { bio: b.bio || null } : {}) };
+  await db.update(user).set(set).where(eq(user.id, res.locals.user.id));
+  res.json(set);
+});
+
+// Profile photo: stored as-is (no background removal), shown small and round on the channel page.
+app.post("/api/me/photo", needCurator, express.raw({ type: ["image/*", "application/octet-stream"], limit: "25mb" }), async (req, res) => {
+  if (!storageReady) return void res.status(503).json({ error: "Photo storage isn't set up yet" });
+  if (!Buffer.isBuffer(req.body) || !req.body.length) return void res.status(400).json({ error: "No photo received" });
+  let image: string;
+  try { image = await savePhoto(req.body); }
+  catch { return void res.status(400).json({ error: "That file isn't a photo we can read. Try a JPG or PNG." }); }
+  const [old] = await db.select({ image: user.image }).from(user).where(eq(user.id, res.locals.user.id));
+  await db.update(user).set({ image }).where(eq(user.id, res.locals.user.id));
+  if (old?.image) await deletePhoto(old.image);
+  res.status(201).json({ image });
 });
 
 const ownedPiece = async (pieceId: string, curatorId: string) => {
@@ -255,8 +275,10 @@ app.get("/me", async (req, res) => {
   if (!u) return void res.redirect(signinUrl(req, "/me"));
   res.send(page("Your channels — Curators Row", `
     <header><div><h1>Your channels</h1><p>${esc(u.email)}</p></div></header>
-    <div class="msg"><h1>Your name</h1><p>Shown on every channel you publish.</p>
-      <form id="nameForm" class="follow"><input id="nameInput" required maxlength="80"><button>Save</button></form><p id="nameOut"></p></div>
+    <div class="msg"><h1>About you</h1><p>Shown at the top of every channel you publish.</p>
+      <div class="about me-about"><span id="avatarSlot"></span><label class="photo-pick" id="photoPick" hidden><input type="file" accept="image/*" id="photoInput" class="sr"><span>Change photo</span></label></div>
+      <form id="nameForm" class="stack"><input id="nameInput" required maxlength="80" placeholder="Your name">
+        <textarea id="bioInput" maxlength="400" placeholder="A few lines about you: what you collect, where you're based, what draws you to a piece."></textarea><button>Save</button></form><p id="nameOut"></p></div>
     <div class="msg" style="border-top:1px solid var(--line)"><h1>New channel</h1>
       <form id="chForm" class="stack"><input name="title" placeholder="Channel title, e.g. Walnut &amp; Brass" required>
         <input name="description" placeholder="One line about it (optional)"><button>Create channel</button></form><p id="chOut"></p></div>
@@ -403,9 +425,29 @@ app.get("/me", async (req, res) => {
         h('form', { action: '/connect/start', method: 'get', style: 'margin-top:12px' }, h('button', {}, pay.connected ? 'Finish setup' : 'Set up payouts'))));
     }
 
+    function showAvatar(me) {
+      const slot = document.getElementById('avatarSlot');
+      slot.replaceChildren(me.image ? h('img', { class: 'avatar', src: thumb(me.image), alt: '' })
+        : h('span', { class: 'avatar', 'aria-hidden': 'true' }, (me.name || '?').trim().charAt(0).toUpperCase()));
+      document.querySelector('#photoPick span').textContent = me.image ? 'Change photo' : 'Add a photo';
+    }
+    document.getElementById('photoInput').addEventListener('change', async (e) => {
+      const photo = e.target.files[0]; if (!photo) return;
+      const out = document.getElementById('nameOut'); out.textContent = 'Uploading your photo…';
+      try {
+        const r = await fetch('/api/me/photo', { method: 'POST', headers: { 'Content-Type': photo.type || 'application/octet-stream' }, body: photo });
+        const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Upload failed');
+        ME.image = j.image; showAvatar(ME); out.textContent = 'Photo saved.';
+      } catch (err) { out.textContent = err.message; }
+      e.target.value = '';
+    });
+
     async function render() {
       const me = await api('GET', '/api/me'); ME = me;
       document.getElementById('nameInput').value = me.name;
+      document.getElementById('bioInput').value = me.bio || '';
+      showAvatar(me);
+      document.getElementById('photoPick').hidden = !me.storageReady;
       renderPayouts(me);
       const root = document.getElementById('channels'); root.replaceChildren();
       if (!me.channels.length) root.append(h('div', { class: 'msg' }, h('small', {}, 'No channels yet. Create your first one above.')));
@@ -420,7 +462,7 @@ app.get("/me", async (req, res) => {
 
     document.getElementById('nameForm').addEventListener('submit', async (e) => {
       e.preventDefault(); const out = document.getElementById('nameOut');
-      try { const r = await api('PATCH', '/api/me', { name: document.getElementById('nameInput').value }); out.textContent = 'Saved as ' + r.name; }
+      try { await api('PATCH', '/api/me', { name: document.getElementById('nameInput').value, bio: document.getElementById('bioInput').value }); out.textContent = 'Saved.'; }
       catch (err) { out.textContent = err.message; }
     });
     document.getElementById('chForm').addEventListener('submit', async (e) => {
