@@ -58,12 +58,12 @@ header.bare{border-bottom:0}.wall-head{font:700 15px var(--sans);letter-spacing:
 .split .figure img{max-width:100%;max-height:68vh;display:block;object-fit:contain}
 .split .info{padding:36px clamp(24px,4vw,64px) 48px;max-width:720px;width:100%}
 .crumb{font:17px var(--sans);margin:0;color:var(--ink);max-width:none}.crumb a{text-decoration:none}.crumb a:hover{text-decoration:underline}
-.display{font:700 clamp(36px,4.4vw,56px)/1.02 var(--sans);text-transform:uppercase;letter-spacing:-.01em;margin:10px 0 0;overflow-wrap:anywhere}
-.specs{margin:44px 0 0;font:17px var(--sans)}.specs div{display:flex;justify-content:space-between;gap:16px;padding:13px 0;border-bottom:1px solid var(--line)}.specs dt{font-weight:700}.specs dd{margin:0;text-align:right}.specs a{text-decoration:none}.specs a:hover{text-decoration:underline}
+.display{font:700 22px/1.2 var(--sans);text-transform:uppercase;letter-spacing:.03em;margin:8px 0 0;overflow-wrap:anywhere}
+.specs{margin:32px 0 0;font:17px var(--sans)}.specs div{display:flex;justify-content:space-between;gap:16px;padding:13px 0;border-bottom:1px solid var(--line)}.specs dt{font-weight:700}.specs dd{margin:0;text-align:right}.specs a{text-decoration:none}.specs a:hover{text-decoration:underline}
 .split .desc{white-space:pre-line;color:var(--ink);margin:22px 0 0;max-width:none}
 .btns{display:flex;flex-direction:column;margin-top:32px}
-button.btn{height:54px;width:100%;border-radius:0;font:700 15px var(--sans);letter-spacing:.08em;text-transform:uppercase;background:var(--ink);color:var(--bg)}button.btn:hover{background:#000}
-button.btn.line{background:transparent;color:var(--ink);border:1px solid var(--ink)}button.btn.line:hover{background:var(--mat)}
+button.btn{height:54px;width:100%;border-radius:0;font:700 15px var(--sans);letter-spacing:.08em;text-transform:uppercase;background:var(--olive-d);color:#f7f5ea}button.btn:hover{background:var(--olive)}
+button.btn.line{background:transparent;color:var(--olive-d);border:1px solid var(--olive-d)}button.btn.line:hover{background:var(--mat)}
 .split .info input,.split .info textarea{border-radius:0}form.ask-form{margin-top:20px;max-width:none}form.ask-form[hidden]{display:none}
 .note{margin-top:16px;color:var(--ink);max-width:none}.btns .fine{margin:14px 0 0}
 @media(max-width:1100px){.wall-in{grid-template-columns:repeat(3,minmax(0,1fr))}}
