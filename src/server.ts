@@ -14,6 +14,7 @@ import { SAMPLE_DOMAIN, addSample, removeSample, sampleStatus } from "./sample.j
 import { IMG_PATH, deletePhoto, getPhoto, savePhoto, storageCheck, storageConfig, storageReady, thumbOf } from "./storage.js";
 import { esc, money, page } from "./views.js";
 import { button, emailShell, p as para } from "./emailTemplate.js";
+import { privacyPage, refundsPage, termsPage } from "./policies.js";
 import { payoutStatus, paymentsRouter, stripeWebhook } from "./payments.js";
 import { FEE_PERCENT, stripeReady, webhookReady } from "./stripe.js";
 
@@ -407,7 +408,7 @@ app.get("/p/:id", async (req, res) => {
   const price = p.status === "sold" ? `<p class="price sold">Sold</p>` : p.priceCents != null ? `<p class="price">${esc(money(p.priceCents))}</p>${shipLine}` : "";
   const buy = !canBuy ? "" : held
     ? `<p class="held">Someone is checking out with this piece right now. If they don't finish, it will be available again shortly.</p>`
-    : `<div class="buy"><button id="buyBtn" type="button">Buy now</button><p id="buyOut"></p></div>`;
+    : `<div class="buy"><button id="buyBtn" type="button">Buy now</button><p id="buyOut"></p><p class="fine">Ships from the curator. Read the <a href="/refunds">refund policy</a>.</p></div>`;
   const paid = req.query.paid === "1" ? `<div class="thanks">Thank you. Your payment is in and a receipt is on its way to your email. ${esc(p.curatorName)} will ship this to you.</div>` : "";
   const ask = p.status === "sold"
     ? `<div class="ask"><h2>This piece has sold</h2><p>Follow <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a> to hear when ${esc(p.curatorName)} adds new pieces.</p></div>`
@@ -513,6 +514,11 @@ app.get("/healthz", async (_req, res) => {
   out.stripe = { key: stripeReady, webhookSecret: webhookReady, feePercent: FEE_PERCENT };
   res.status(out.db && out.migrated ? 200 : 503).json(out);
 });
+
+// --- Policy pages (linked in the footer) ---
+app.get("/terms", (_req, res) => void res.send(page("Terms — Curators Row", termsPage())));
+app.get("/privacy", (_req, res) => void res.send(page("Privacy — Curators Row", privacyPage())));
+app.get("/refunds", (_req, res) => void res.send(page("Refund policy — Curators Row", refundsPage())));
 
 // --- Sign-in + admin pages (HTML) ---
 const safeNext = (n: unknown) => (typeof n === "string" && /^\/[^/\\]/.test(n) ? n : "/me");
