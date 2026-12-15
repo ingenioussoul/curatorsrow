@@ -41,7 +41,7 @@ details.tools{border-top:1px solid var(--line);padding:18px 0 30px}details.tools
 .sec{font-size:15px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:30px 0 8px}.order{display:flex;gap:16px;align-items:flex-start;padding:20px 0;border-top:1px solid var(--line);flex-wrap:wrap}.order img{width:84px;height:84px;object-fit:contain;padding:6px;background:var(--mat);border-radius:14px;flex:none}.order .main{flex:1;min-width:240px}.order b{display:block;font-weight:400;font-size:17px}.order .addr{white-space:pre-line;margin:8px 0;font-size:15px;line-height:1.5}.order .act{display:flex;flex-direction:column;gap:8px;align-items:flex-start;min-width:200px}.order .act input{width:100%}
 .edit-slot{flex-basis:100%;margin-left:78px}.edit-slot:empty{display:none}.inline-edit{display:flex;gap:8px;flex-wrap:wrap}.inline-edit input{width:150px;flex:none}
 .prow img{width:64px;height:64px;object-fit:contain;padding:4px;background:var(--mat);flex:none}.prow>div:nth-child(2){flex:1;min-width:0}.prow b{font-weight:400;font-size:17px}
-.empty{padding:8px 0 20px}.preview{max-width:160px;max-height:160px;object-fit:cover}
+.empty{padding:8px 0 20px}.preview{max-width:160px;max-height:160px;object-fit:contain;background:var(--mat)}label.keep{display:flex;gap:8px;align-items:center;font-size:15px}label.keep[hidden]{display:none}label.keep input{width:auto;height:auto}
 
 /* Public gallery: full-bleed hairline wall of tiles, and the piece page split in two. Bold sans for names, Georgia for prose. */
 body{overflow-x:clip}
@@ -95,4 +95,4 @@ export const CLIENT_JS = `const h = (tag, attrs = {}, ...kids) => { const e = do
       for (const c of kids.flat()) if (c != null) e.append(c); return e; };
     const money = (c) => c == null ? '' : '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0 });
     const day = (d) => new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-    const thumb = (u) => (u.startsWith('/img/') && u.endsWith('.jpg')) ? u.slice(0, -4) + '-t.jpg' : u;`;
+    const thumb = (u) => /^\\/img\\/[0-9a-f-]{36}\\.(jpg|webp)$/.test(u) ? u.replace(/\\.(jpg|webp)$/, '-t.$1') : u;`;

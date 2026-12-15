@@ -12,7 +12,7 @@ import { mailDiagnostics, sendMail } from "./mail.js";
 import { setupDatabase } from "./setup.js";
 import { runDigest, startDigestScheduler } from "./digest.js";
 import { SAMPLE_DOMAIN, addSample, removeSample, sampleStatus } from "./sample.js";
-import { IMG_PATH, deletePhoto, getPhoto, savePhoto, storageCheck, storageConfig, storageReady, thumbOf } from "./storage.js";
+import { IMG_FILE, IMG_PATH, deletePhoto, getPhoto, saveCutout, savePhoto, storageCheck, storageConfig, storageReady, thumbOf } from "./storage.js";
 import { CLIENT_JS, esc, money, page, tile, wall } from "./views.js";
 import { button, emailShell, p as para } from "./emailTemplate.js";
 import { privacyPage, refundsPage, termsPage } from "./policies.js";
@@ -96,15 +96,19 @@ app.post("/api/channels/:id/pieces", needCurator, async (req, res) => {
 app.post("/api/upload", needCurator, express.raw({ type: ["image/*", "application/octet-stream"], limit: "25mb" }), async (req, res) => {
   if (!storageReady) return void res.status(503).json({ error: "Photo storage isn't set up yet" });
   if (!Buffer.isBuffer(req.body) || !req.body.length) return void res.status(400).json({ error: "No photo received" });
-  try { res.status(201).json({ imageUrl: await savePhoto(req.body) }); }
-  catch { res.status(400).json({ error: "That file isn't a photo we can read. Try a JPG or PNG." }); }
+  let originalUrl: string;
+  try { originalUrl = await savePhoto(req.body); }
+  catch { return void res.status(400).json({ error: "That file isn't a photo we can read. Try a JPG or PNG." }); }
+  // The cut-out is the default; the original is kept so the curator can switch back.
+  const cutoutUrl = await saveCutout(req.body);
+  res.status(201).json({ imageUrl: cutoutUrl ?? originalUrl, cutoutUrl, originalUrl });
 });
 
 app.get("/img/:file", async (req, res) => {
-  if (!/^[0-9a-f-]{36}(-t)?\.jpg$/.test(req.params.file)) return void res.status(404).end();
+  if (!IMG_FILE.test(req.params.file)) return void res.status(404).end();
   const f = await getPhoto(req.params.file);
   if (!f) return void res.status(404).end();
-  res.set({ "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=31536000, immutable" });
+  res.set({ "Content-Type": f.type, "Cache-Control": "public, max-age=31536000, immutable" });
   if (f.length) res.set("Content-Length", String(f.length));
   f.body.pipe(res);
 });
@@ -302,18 +306,39 @@ app.get("/me", async (req, res) => {
     function addPieceForm(ch, reload) {
       const out = h('p', {});
       const preview = h('img', { class: 'preview', alt: '', hidden: '' });
+      const status = h('small', { class: 'tip' });
+      const keep = h('input', { type: 'checkbox' });
+      const keepRow = h('label', { class: 'keep', hidden: '' }, keep, ' Keep the original background');
+      // The photo uploads as soon as it's picked, so the curator sees the cut-out before saving.
+      let upload = null, urls = null;
+      const show = () => { if (!urls) return; preview.src = keep.checked || !urls.cutoutUrl ? urls.originalUrl : urls.cutoutUrl; preview.hidden = false; };
+      keep.onchange = show;
       const file = h('input', { name: 'photo', type: 'file', accept: 'image/*', required: '', onchange: () => {
-        const f = file.files[0]; if (!f) return; preview.src = URL.createObjectURL(f); preview.hidden = false; } });
+        const photo = file.files[0]; urls = null; keep.checked = false; keepRow.hidden = true;
+        if (!photo) { upload = null; preview.hidden = true; status.textContent = ''; return; }
+        preview.src = URL.createObjectURL(photo); preview.hidden = false;
+        status.textContent = 'Removing the background…';
+        const mine = upload = (async () => {
+          const up = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': photo.type || 'application/octet-stream' }, body: photo });
+          const uj = await up.json().catch(() => ({})); if (!up.ok) throw new Error(uj.error || 'Upload failed');
+          return uj;
+        })();
+        mine.then((uj) => {
+          if (upload !== mine) return;
+          urls = uj; show(); keepRow.hidden = !uj.cutoutUrl;
+          status.textContent = uj.cutoutUrl ? 'Background removed.' : 'This background couldn’t be removed cleanly, so the original photo is used.';
+        }, (err) => { if (upload === mine) status.textContent = err.message; });
+      } });
       const f = h('form', { class: 'stack', onsubmit: async (e) => {
         e.preventDefault(); const d = new FormData(f); const btn = f.querySelector('button'); btn.disabled = true;
         const price = parseFloat(d.get('price')); const ship = parseFloat(d.get('shipping'));
         try {
           let imageUrl = d.get('imageUrl');
           if (ME.storageReady) {
-            const photo = file.files[0]; out.textContent = 'Uploading photo…';
-            const up = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': photo.type || 'application/octet-stream' }, body: photo });
-            const uj = await up.json().catch(() => ({})); if (!up.ok) throw new Error(uj.error || 'Upload failed');
-            imageUrl = uj.imageUrl;
+            if (!upload) throw new Error('Choose a photo');
+            out.textContent = 'Finishing the photo…';
+            const uj = await upload;
+            imageUrl = keep.checked || !uj.cutoutUrl ? uj.originalUrl : uj.cutoutUrl;
           }
           out.textContent = 'Saving…';
           await api('POST', '/api/channels/' + ch.id + '/pieces', { title: d.get('title'), imageUrl,
@@ -323,8 +348,9 @@ app.get("/me", async (req, res) => {
       } },
         h('input', { name: 'title', placeholder: 'Title', required: '' }),
         ME.storageReady ? file : h('input', { name: 'imageUrl', type: 'url', placeholder: 'Photo link (https://…)', required: '' }),
-        ME.storageReady ? h('small', { class: 'tip' }, 'Tip: cut-outs look best. On iPhone, touch and hold the piece in a photo, tap Share, then Save Image, and pick that one.') : null,
+        ME.storageReady ? status : null,
         ME.storageReady ? preview : null,
+        ME.storageReady ? keepRow : null,
         h('input', { name: 'price', type: 'number', min: '0', step: '0.01', placeholder: 'Price in dollars (optional)', inputmode: 'decimal' }),
         h('input', { name: 'shipping', type: 'number', min: '0', step: '0.01', placeholder: 'Shipping in dollars (0 or blank = free)', inputmode: 'decimal' }),
         h('input', { name: 'description', placeholder: 'Details (optional)' }),
@@ -746,7 +772,7 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
       const r = await call('GET', '/api/admin/test-orders'); document.getElementById('ordDel').textContent = 'Clear test orders (' + r.j.orders + ')';
     });
     document.getElementById('sampleAdd').addEventListener('click', async () => {
-      tout.textContent = 'Adding…'; const { ok, j } = await call('POST', '/api/admin/sample');
+      tout.textContent = 'Adding… removing the backgrounds takes about a minute.'; const { ok, j } = await call('POST', '/api/admin/sample');
       tout.textContent = ok ? (j.added ? 'Added ' + j.added + ' sample pieces. Open the home page to browse them.' : 'Sample data is already there.') : (j.error || 'Failed'); sampleInfo();
     });
     document.getElementById('sampleDel').addEventListener('click', async () => {

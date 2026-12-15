@@ -7,93 +7,93 @@ export const SAMPLE = {
    "channels": [
     {
      "title": "Quiet Ceramics",
-     "description": "hand-thrown, wheel-turned, glazed",
+     "description": "matte glazes, American, 1898–1910",
      "pieces": [
       {
-       "title": "Beaker",
-       "date": "19th century",
-       "url": "https://images.metmuseum.org/CRDImages/es/web-large/7976.jpg"
+       "title": "Green vase with figure",
+       "date": "Grueby Pottery, ca. 1898–1909",
+       "url": "https://images.metmuseum.org/CRDImages/ad/web-large/L.2009.22.156.jpg"
       },
       {
-       "title": "Standing dish",
-       "date": "ca. 1695–1710",
-       "url": "https://images.metmuseum.org/CRDImages/es/web-large/ES7968.jpg"
+       "title": "Celadon bottle vase",
+       "date": "Grueby Pottery, ca. 1899–1909",
+       "url": "https://images.metmuseum.org/CRDImages/ad/web-large/L.2009.22.163.jpg"
       },
       {
-       "title": "Teabowl and saucer",
-       "date": "ca. 1740",
-       "url": "https://images.metmuseum.org/CRDImages/es/web-large/28614.jpg"
+       "title": "Leaf-handled vase",
+       "date": "Grueby Pottery, ca. 1898–1909",
+       "url": "https://images.metmuseum.org/CRDImages/ad/web-large/DP350918.jpg"
       },
       {
-       "title": "Teabowl",
-       "date": "19th century",
-       "url": "https://images.metmuseum.org/CRDImages/es/web-large/SF79_2_1083.jpg"
+       "title": "Yellow leaf vase",
+       "date": "Grueby Faience Company, 1899–1910",
+       "url": "https://images.metmuseum.org/CRDImages/ad/web-large/DP228665.jpg"
       },
       {
-       "title": "Saucer (part of a coffee service)",
-       "date": "early 19th century",
-       "url": "https://images.metmuseum.org/CRDImages/es/web-large/25403.jpg"
+       "title": "Green ribbed vase",
+       "date": "Grueby Faience Company, ca. 1900–1910",
+       "url": "https://images.metmuseum.org/CRDImages/ad/web-large/DP358620.jpg"
       },
       {
-       "title": "Cup (part of a coffee service)",
-       "date": "early 19th century",
-       "url": "https://images.metmuseum.org/CRDImages/es/web-large/SF83_1_8.jpg"
+       "title": "Peacock feather vase",
+       "date": "Artus Van Briggle, 1904",
+       "url": "https://images.metmuseum.org/CRDImages/ad/web-large/DP-14161-094.jpg"
       },
       {
-       "title": "Cup and saucer (part of a set)",
-       "date": "ca. 1765",
-       "url": "https://images.metmuseum.org/CRDImages/es/web-large/58461.jpg"
+       "title": "Crocus vase",
+       "date": "Artus Van Briggle, 1902",
+       "url": "https://images.metmuseum.org/CRDImages/ad/web-large/DP-14161-166.jpg"
       },
       {
-       "title": "Cup and saucer",
-       "date": "1803–10",
-       "url": "https://images.metmuseum.org/CRDImages/es/web-large/58430.jpg"
+       "title": "Blue tulip vase",
+       "date": "Artus Van Briggle, 1903",
+       "url": "https://images.metmuseum.org/CRDImages/ad/web-large/DP-14161-180.jpg"
       }
      ]
     },
     {
-     "title": "Glass Hour",
-     "description": "blown, cut and pressed",
+     "title": "Bold Glazes",
+     "description": "Christopher Dresser's art pottery, 1880–1900",
      "pieces": [
       {
-       "title": "Standing cup with cover",
-       "date": "late 17th–early 18th century",
-       "url": "https://images.metmuseum.org/CRDImages/es/web-large/118990.jpg"
+       "title": "Amber pitcher",
+       "date": "Christopher Dresser, ca. 1880",
+       "url": "https://images.metmuseum.org/CRDImages/es/web-large/DP-13486-059.jpg"
       },
       {
-       "title": "Bowl",
-       "date": "17th–18th century",
-       "url": "https://images.metmuseum.org/CRDImages/es/web-large/180344.jpg"
+       "title": "Spouted pitcher",
+       "date": "Christopher Dresser, ca. 1880",
+       "url": "https://images.metmuseum.org/CRDImages/es/web-large/DP-13486-061.jpg"
       },
       {
-       "title": "Wineglass",
-       "date": "16th century",
-       "url": "https://images.metmuseum.org/CRDImages/es/web-large/7335.jpg"
+       "title": "Yellow beak jug",
+       "date": "Christopher Dresser, ca. 1892–96",
+       "url": "https://images.metmuseum.org/CRDImages/es/web-large/DP-1687-031.jpg"
       },
       {
-       "title": "Biberon",
-       "date": "probably 17th century",
-       "url": "https://images.metmuseum.org/CRDImages/es/web-large/SF83_7_101 and 10.jpg"
+       "title": "Speckled bottle vase",
+       "date": "Christopher Dresser, ca. 1882",
+       "url": "https://images.metmuseum.org/CRDImages/es/web-large/DP-1687-027.jpg"
       },
       {
-       "title": "Goblet or reliquary jar",
-       "date": "probably 17th century",
-       "url": "https://images.metmuseum.org/CRDImages/es/web-large/7296.jpg"
+       "title": "Turquoise handled vase",
+       "date": "Christopher Dresser, ca. 1892–94",
+       "url": "https://images.metmuseum.org/CRDImages/es/web-large/DP704404.jpg"
       },
       {
-       "title": "Horn",
-       "date": "late 16th or early 17th century",
-       "url": "https://images.metmuseum.org/CRDImages/es/web-large/DP-17425-001.jpg"
+       "title": "Red pinch bottle",
+       "date": "Christopher Dresser, ca. 1890",
+       "url": "https://images.metmuseum.org/CRDImages/es/web-large/DP-13486-069.jpg"
       },
       {
-       "title": "Pilgrim bottle",
-       "date": "17th century",
-       "url": "https://images.metmuseum.org/CRDImages/es/web-large/118993.jpg"
+       "title": "Pink tea caddy",
+       "date": "Christopher Dresser, ca. 1891–1900",
+       "url": "https://images.metmuseum.org/CRDImages/es/web-large/DP239047.jpg"
       },
       {
-       "title": "Joke wineglass",
-       "date": "first half 18th century",
-       "url": "https://images.metmuseum.org/CRDImages/es/web-large/SFES0487D.jpg"
+       "title": "Wave bowl",
+       "date": "Christopher Dresser, ca. 1880",
+       "url": "https://images.metmuseum.org/CRDImages/es/web-large/DT5016.jpg"
       }
      ]
     }
@@ -104,52 +104,52 @@ export const SAMPLE = {
    "email": "theo@sample.invalid",
    "channels": [
     {
-     "title": "Brass & Silver",
-     "description": "cups, jugs and tureens with a patina",
+     "title": "Metal & Wood",
+     "description": "silverplate, iron and ebonised wood, 1870–1910",
      "pieces": [
       {
-       "title": "Standing cup",
-       "date": "19th century, after 17th century original",
-       "url": "https://images.metmuseum.org/CRDImages/es/web-large/LC-83_18_17.jpg"
+       "title": "Teapot",
+       "date": "Christopher Dresser, ca. 1879",
+       "url": "https://images.metmuseum.org/CRDImages/es/web-large/DP-18258-025.jpg"
       },
       {
-       "title": "Jug",
-       "date": "19th century, after 1615–16 original",
-       "url": "https://images.metmuseum.org/CRDImages/es/web-large/DP258671.jpg"
+       "title": "Decanter",
+       "date": "Christopher Dresser, 1879",
+       "url": "https://images.metmuseum.org/CRDImages/es/web-large/DP-18258-027.jpg"
       },
       {
-       "title": "Tankard",
-       "date": "19th century, after 1635 original",
-       "url": "https://images.metmuseum.org/CRDImages/es/web-large/DP22554.jpg"
+       "title": "Spoon holder",
+       "date": "Christopher Dresser, ca. 1878–81",
+       "url": "https://images.metmuseum.org/CRDImages/es/web-large/DP-16078-047.jpg"
       },
       {
-       "title": "Tureen cover",
-       "date": "19th century, after 1769 original",
-       "url": "https://images.metmuseum.org/CRDImages/es/web-large/LC-83_18_278.jpg"
+       "title": "Carved side chair",
+       "date": "Christopher Dresser, 1870",
+       "url": "https://images.metmuseum.org/CRDImages/es/web-large/DP-14204-224.jpg"
       },
       {
-       "title": "Padlock",
-       "date": "17th century",
-       "url": "https://images.metmuseum.org/CRDImages/es/web-large/SF87_11_47.jpg"
+       "title": "Elephant armchair",
+       "date": "Christopher Dresser, ca. 1880",
+       "url": "https://images.metmuseum.org/CRDImages/es/web-large/DP-36662-001.jpg"
       },
       {
-       "title": "Escutcheon",
-       "date": "17th century",
-       "url": "https://images.metmuseum.org/CRDImages/es/web-large/LC-87_11_2.jpg"
+       "title": "Table lamp",
+       "date": "Tiffany Studios, ca. 1895–98",
+       "url": "https://images.metmuseum.org/CRDImages/ad/web-large/DP254463.jpg"
       },
       {
-       "title": "Key",
-       "date": "1610–40",
-       "url": "https://images.metmuseum.org/CRDImages/es/web-large/36261.jpg"
+       "title": "Candlestick",
+       "date": "William J. Walley, ca. 1898–1918",
+       "url": "https://images.metmuseum.org/CRDImages/ad/web-large/DP-14161-112.jpg"
       },
       {
-       "title": "Tobacco box",
-       "date": "late 17th century",
-       "url": "https://images.metmuseum.org/CRDImages/es/web-large/LC-89_2_21-002.jpg"
+       "title": "Biscuit box",
+       "date": "Christopher Dresser, ca. 1870",
+       "url": "https://images.metmuseum.org/CRDImages/es/web-large/ES3817.jpg"
       }
      ]
     }
    ]
   }
  ]
-} as const;
+};
