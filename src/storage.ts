@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
+import { cutout, cutoutEnabled } from "./cutout.js";
 import { DeleteObjectCommand, GetObjectCommand, HeadBucketCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
 // Railway buckets are S3-compatible. Railway names the variables a few ways
@@ -41,31 +42,51 @@ export async function storageCheck(): Promise<string> {
   catch (e) { return `error: ${(e as Error).name}`; }
 }
 
-export const IMG_PATH = /^\/img\/[0-9a-f-]{36}\.jpg$/;
-export const thumbOf = (url: string) => (IMG_PATH.test(url) ? url.replace(/\.jpg$/, "-t.jpg") : url);
+// Originals are JPEG; background-removed cut-outs are WebP, which keeps transparency.
+export const IMG_PATH = /^\/img\/[0-9a-f-]{36}\.(jpg|webp)$/;
+export const IMG_FILE = /^[0-9a-f-]{36}(-t)?\.(jpg|webp)$/;
+export const thumbOf = (url: string) => (IMG_PATH.test(url) ? url.replace(/\.(jpg|webp)$/, "-t.$1") : url);
 
 // Orient from EXIF, strip metadata (location, camera), and make a full-size
 // and a grid-size JPEG. Returns the path the app serves the photo from.
 export async function savePhoto(input: Buffer): Promise<string> {
   if (!s3) throw new Error("Photo storage is not configured");
   // Cut-outs (transparent PNG/HEIC) sit on the card's mat colour instead of turning black in JPEG.
-  const base = sharp(input, { failOn: "none" }).rotate().flatten({ background: "#e7e4d0" });
+  const base = sharp(input, { failOn: "none" }).rotate().flatten({ background: "#e9e4d8" });
   const [full, thumb] = await Promise.all([
     base.clone().resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 82, mozjpeg: true }).toBuffer(),
     base.clone().resize({ width: 600, height: 600, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 78, mozjpeg: true }).toBuffer(),
   ]);
   const id = randomUUID();
-  const put = (name: string, body: Buffer) =>
-    s3.send(new PutObjectCommand({ Bucket: bucket!.value, Key: `img/${name}`, Body: body, ContentType: "image/jpeg" }));
-  await Promise.all([put(`${id}.jpg`, full), put(`${id}-t.jpg`, thumb)]);
+  await Promise.all([put(`${id}.jpg`, full, "image/jpeg"), put(`${id}-t.jpg`, thumb, "image/jpeg")]);
   return `/img/${id}.jpg`;
+}
+
+const put = (name: string, body: Buffer, type: string) =>
+  s3!.send(new PutObjectCommand({ Bucket: bucket!.value, Key: `img/${name}`, Body: body, ContentType: type }));
+
+// Remove the background and store the piece on a transparent 3:4 canvas, so
+// every piece sits at the same size on whatever colour the page is.
+// Returns null (and stores nothing) when the background can't be removed cleanly.
+export async function saveCutout(input: Buffer): Promise<string | null> {
+  if (!s3 || !cutoutEnabled) return null;
+  let png: Buffer | null;
+  try { png = await cutout(input); } catch (e) { console.error("cutout failed:", (e as Error).message); return null; }
+  if (!png) return null;
+  const [full, thumb] = await Promise.all([
+    sharp(png).webp({ quality: 86, alphaQuality: 90 }).toBuffer(),
+    sharp(png).resize({ width: 450, height: 600 }).webp({ quality: 82, alphaQuality: 90 }).toBuffer(),
+  ]);
+  const id = randomUUID();
+  await Promise.all([put(`${id}.webp`, full, "image/webp"), put(`${id}-t.webp`, thumb, "image/webp")]);
+  return `/img/${id}.webp`;
 }
 
 export async function getPhoto(file: string) {
   if (!s3) return null;
   try {
     const r = await s3.send(new GetObjectCommand({ Bucket: bucket!.value, Key: `img/${file}` }));
-    return r.Body ? { body: r.Body as NodeJS.ReadableStream, length: r.ContentLength } : null;
+    return r.Body ? { body: r.Body as NodeJS.ReadableStream, length: r.ContentLength, type: file.endsWith(".webp") ? "image/webp" : "image/jpeg" } : null;
   } catch { return null; }
 }
 
