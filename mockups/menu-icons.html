@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Menu icon row — mockup</title>
+<style>
+:root{--bg:#f4f1ea;--mat:#e9e4d8;--ink:#2b2a1e;--muted:#7b775f;--line:#dcd6ca;--olive:#5b6535;--olive-d:#454d28;--sans:"Helvetica Neue",Helvetica,Arial,system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Georgia,'Iowan Old Style',Palatino,serif;padding:30px 4vw 80px}
+h1{font-size:22px;font-weight:400;margin:0 0 4px}.note{font-size:15px;color:var(--muted);margin:0 0 30px}
+.opt{border-top:1px solid var(--line);padding:22px 0 30px}.opt h2{font-size:17px;font-weight:400;margin:0}.opt p{font-size:15px;color:var(--muted);margin:2px 0 0}
+.frame{margin-top:16px;background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:22px 28px;height:470px;position:relative;overflow:hidden}
+.top{display:flex;justify-content:space-between;align-items:center}.mark{font-size:17px;letter-spacing:.16em;text-transform:uppercase;color:var(--olive-d)}
+.tag{font-size:15px;font-style:italic;color:var(--muted);margin-top:8px}
+.top-r{display:flex;align-items:center;gap:6px}.menu{position:relative}
+.heart,.dots{width:32px;height:32px;display:grid;place-items:center;border:1px solid transparent;border-radius:14px;color:var(--olive-d);background:transparent;cursor:pointer;padding:0}
+.dots:hover,.dots[aria-expanded=true]{background:var(--mat);border-color:var(--line)}
+.dots svg{width:20px;height:20px;fill:currentColor}.heart svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6}
+.row[hidden]{display:none}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.row a{position:relative;color:var(--olive-d);text-decoration:none;font-size:15px;line-height:1.2}
+.badge{position:absolute;top:4px;right:6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--olive);color:#f7f5ea;font:15px/18px var(--sans);font-size:15px;transform:scale(.8);text-align:center}
+/* A: icon + label rows, same card as now */
+.a .row{position:absolute;right:0;top:40px;min-width:210px;display:flex;flex-direction:column;background:#faf9f0;border:1px solid var(--line);border-radius:18px;box-shadow:0 10px 30px rgba(43,42,30,.12);padding:8px;z-index:5}
+.a .row a{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:12px}
+.a .row a:hover{background:var(--mat);color:var(--ink)}
+.a .badge{position:static;transform:none;margin-left:auto;font-size:15px;line-height:18px}
+/* B: icons only, a slim column; label slides out to the left */
+.b .row{position:absolute;right:-12px;top:40px;display:flex;flex-direction:column;gap:2px;background:#faf9f0;border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 30px rgba(43,42,30,.12);padding:6px;z-index:5}
+.b .row a{width:44px;height:44px;display:grid;place-items:center;border-radius:12px}
+.b .row a:hover{background:var(--mat)}
+.b .row a .lbl{position:absolute;right:54px;top:50%;transform:translateY(-50%);white-space:nowrap;background:var(--olive-d);color:#f7f5ea;padding:6px 10px;border-radius:10px;opacity:0;pointer-events:none;transition:opacity .15s}
+.b .row a:hover .lbl,.b .row a:focus-visible .lbl{opacity:1}
+/* C: icon over label, stacked tiles */
+.c .row{position:absolute;right:-10px;top:40px;display:flex;flex-direction:column;gap:2px;background:#faf9f0;border:1px solid var(--line);border-radius:18px;box-shadow:0 10px 30px rgba(43,42,30,.12);padding:6px;z-index:5}
+.c .row a{display:flex;flex-direction:column;align-items:center;gap:4px;width:96px;padding:10px 4px 8px;border-radius:12px;text-align:center}
+.c .row a:hover{background:var(--mat);color:var(--ink)}
+.c .badge{right:20px}
+.rec{display:inline-block;margin-left:8px;font-size:15px;color:var(--olive-d);background:rgba(91,101,53,.13);padding:1px 10px;border-radius:10px}
+</style></head><body>
+<h1>Menu: icons stacked under the dots</h1>
+<p class="note">Signed in as admin, so all five show. Tap the dots in each frame to open and close. Labels are 15px; nothing outside 15/17/22.</p>
+<div id="opts"></div>
+<template id="icons">
+<a href="#" data-k="browse"><svg class="i" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg><span class="lbl">Browse</span></a>
+<a href="#" data-k="mine"><svg class="i" viewBox="0 0 24 24"><path d="M12 3 3 7.5 12 12l9-4.5L12 3Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/></svg><span class="lbl">My channels</span></a>
+<a href="#" data-k="orders"><svg class="i" viewBox="0 0 24 24"><path d="M21 8 12 3 3 8v8l9 5 9-5V8Z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/></svg><span class="lbl">Orders</span><i class="badge">2</i></a>
+<a href="#" data-k="admin"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg><span class="lbl">Admin</span></a>
+<a href="#" data-k="curators"><svg class="i" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4"/><path d="M18 14.8c2 .7 3.2 2.4 3.5 5.2"/></svg><span class="lbl">Curators</span></a>
+</template>
+<script>
+const opts=[
+ ["a","A · Icon + label list","Today's menu card with a line icon beside each name. Easiest to read; the order count sits at the right edge.",true],
+ ["b","B · Icon column","A slim column of icons; the name slides out to the left on hover. Quietest, but on a phone there's no hover, so Admin vs Curators is a guess.",false],
+ ["c","C · Stacked tiles","Icon over a short label, one per row. Reads like an app dock; taller than A for the same five items.",false]];
+const dots='<svg viewBox="0 0 24 24"><circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/></svg>';
+const heart='<svg viewBox="0 0 24 24"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>';
+const ic=document.getElementById("icons").innerHTML;
+document.getElementById("opts").innerHTML=opts.map(([k,t,d,r])=>`<section class="opt ${k}"><h2>${t}${r?'<span class="rec">Recommended</span>':''}</h2><p>${d}</p><div class="frame"><div class="top"><span class="mark">Curators Row</span><div class="top-r"><span class="heart">${heart}</span><div class="menu"><button class="dots" aria-expanded="true">${dots}</button><nav class="row">${ic}</nav></div></div></div><div class="tag">Considered furnishings and objects, pieces chosen one at a time.</div></div></section>`).join("");
+document.querySelectorAll(".dots").forEach(b=>b.onclick=()=>{const r=b.nextElementSibling;r.hidden=!r.hidden;b.setAttribute("aria-expanded",!r.hidden)});
+document.querySelectorAll(".row a").forEach(a=>a.onclick=e=>e.preventDefault());
+</script></body></html>
