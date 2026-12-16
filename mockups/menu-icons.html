@@ -4,7 +4,7 @@
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Georgia,'Iowan Old Style',Palatino,serif;padding:30px 4vw 80px}
 h1{font-size:22px;font-weight:400;margin:0 0 4px}.note{font-size:15px;color:var(--muted);margin:0 0 30px}
 .opt{border-top:1px solid var(--line);padding:22px 0 30px}.opt h2{font-size:17px;font-weight:400;margin:0}.opt p{font-size:15px;color:var(--muted);margin:2px 0 0}
-.frame{margin-top:16px;background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:22px 28px;height:250px;position:relative;overflow:hidden}
+.frame{margin-top:16px;background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:22px 28px;height:470px;position:relative;overflow:hidden}
 .top{display:flex;justify-content:space-between;align-items:center}.mark{font-size:17px;letter-spacing:.16em;text-transform:uppercase;color:var(--olive-d)}
 .tag{font-size:15px;font-style:italic;color:var(--muted);margin-top:8px}
 .top-r{display:flex;align-items:center;gap:6px}.menu{position:relative}
@@ -15,24 +15,25 @@ h1{font-size:22px;font-weight:400;margin:0 0 4px}.note{font-size:15px;color:var(
 svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .row a{position:relative;color:var(--olive-d);text-decoration:none;font-size:15px;line-height:1.2}
 .badge{position:absolute;top:4px;right:6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--olive);color:#f7f5ea;font:15px/18px var(--sans);font-size:15px;transform:scale(.8);text-align:center}
-/* A: labelled tiles in a card */
-.a .row{position:absolute;right:0;top:40px;display:flex;gap:4px;background:#faf9f0;border:1px solid var(--line);border-radius:18px;box-shadow:0 10px 30px rgba(43,42,30,.12);padding:8px;z-index:5}
-.a .row a{display:flex;flex-direction:column;align-items:center;gap:6px;width:92px;padding:12px 4px 10px;border-radius:12px;text-align:center}
-.a .badge{right:22px}.a .row a:hover{background:var(--mat);color:var(--ink)}
-/* B: icons only, label in a tooltip */
-.b .row{position:absolute;right:0;top:40px;display:flex;gap:2px;background:#faf9f0;border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 30px rgba(43,42,30,.12);padding:6px;z-index:5}
+/* A: icon + label rows, same card as now */
+.a .row{position:absolute;right:0;top:40px;min-width:210px;display:flex;flex-direction:column;background:#faf9f0;border:1px solid var(--line);border-radius:18px;box-shadow:0 10px 30px rgba(43,42,30,.12);padding:8px;z-index:5}
+.a .row a{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:12px}
+.a .row a:hover{background:var(--mat);color:var(--ink)}
+.a .badge{position:static;transform:none;margin-left:auto;font-size:15px;line-height:18px}
+/* B: icons only, a slim column; label slides out to the left */
+.b .row{position:absolute;right:-12px;top:40px;display:flex;flex-direction:column;gap:2px;background:#faf9f0;border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 30px rgba(43,42,30,.12);padding:6px;z-index:5}
 .b .row a{width:44px;height:44px;display:grid;place-items:center;border-radius:12px}
 .b .row a:hover{background:var(--mat)}
-.b .row a .lbl{position:absolute;top:52px;left:50%;transform:translateX(-50%);white-space:nowrap;background:var(--olive-d);color:#f7f5ea;padding:6px 10px;border-radius:10px;opacity:0;pointer-events:none;transition:opacity .15s}
+.b .row a .lbl{position:absolute;right:54px;top:50%;transform:translateY(-50%);white-space:nowrap;background:var(--olive-d);color:#f7f5ea;padding:6px 10px;border-radius:10px;opacity:0;pointer-events:none;transition:opacity .15s}
 .b .row a:hover .lbl,.b .row a:focus-visible .lbl{opacity:1}
-/* C: open strip, no card — a ruled line under the header */
-.c .menu{position:static}.c .row{position:absolute;right:0;left:0;top:66px;display:flex;justify-content:flex-end;gap:28px;padding:14px 28px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--bg);z-index:5}
-.c .row a{white-space:nowrap;display:flex;align-items:center;gap:8px;padding:2px 0}
-.c .row a:hover{color:var(--ink)}.c .row a:hover span{text-decoration:underline;text-underline-offset:3px;text-decoration-color:#b3af95}
-.c .badge{position:static;transform:none;display:inline-block;margin-left:2px;font-size:15px;line-height:18px}
+/* C: icon over label, stacked tiles */
+.c .row{position:absolute;right:-10px;top:40px;display:flex;flex-direction:column;gap:2px;background:#faf9f0;border:1px solid var(--line);border-radius:18px;box-shadow:0 10px 30px rgba(43,42,30,.12);padding:6px;z-index:5}
+.c .row a{display:flex;flex-direction:column;align-items:center;gap:4px;width:96px;padding:10px 4px 8px;border-radius:12px;text-align:center}
+.c .row a:hover{background:var(--mat);color:var(--ink)}
+.c .badge{right:20px}
 .rec{display:inline-block;margin-left:8px;font-size:15px;color:var(--olive-d);background:rgba(91,101,53,.13);padding:1px 10px;border-radius:10px}
 </style></head><body>
-<h1>Menu: icons in a row under the dots</h1>
+<h1>Menu: icons stacked under the dots</h1>
 <p class="note">Signed in as admin, so all five show. Tap the dots in each frame to open and close. Labels are 15px; nothing outside 15/17/22.</p>
 <div id="opts"></div>
 <template id="icons">
@@ -44,9 +45,9 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stro
 </template>
 <script>
 const opts=[
- ["a","A · Labelled tiles","Icon over a short label, inside the same card the menu uses now. Clearest; widest (about 480px).",true],
- ["b","B · Icons only","Five icons in a slim card; the name shows on hover. Smallest, but Admin vs Curators is a guess on a phone.",false],
- ["c","C · Open strip","No card: a ruled band drops under the header, icon + label inline. Reads like the site's lines, but pushes over the page.",false]];
+ ["a","A · Icon + label list","Today's menu card with a line icon beside each name. Easiest to read; the order count sits at the right edge.",true],
+ ["b","B · Icon column","A slim column of icons; the name slides out to the left on hover. Quietest, but on a phone there's no hover, so Admin vs Curators is a guess.",false],
+ ["c","C · Stacked tiles","Icon over a short label, one per row. Reads like an app dock; taller than A for the same five items.",false]];
 const dots='<svg viewBox="0 0 24 24"><circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/></svg>';
 const heart='<svg viewBox="0 0 24 24"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>';
 const ic=document.getElementById("icons").innerHTML;
