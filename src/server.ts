@@ -7,7 +7,7 @@ import { z } from "zod";
 import QRCode from "qrcode";
 import { auth, linkCatchers } from "./auth.js";
 import { db } from "./db/index.js";
-import { channels, followers, orders, payoutAccounts, pieces, session, user } from "./db/schema.js";
+import { channels, followers, orders, payoutAccounts, pieces, session, settings, user } from "./db/schema.js";
 import { mailDiagnostics, sendMail } from "./mail.js";
 import { setupDatabase } from "./setup.js";
 import { runDigest, startDigestScheduler } from "./digest.js";
@@ -48,6 +48,16 @@ const needAdmin = async (req: Request, res: Response, next: NextFunction) => {
   next();
 };
 
+// --- Homes: inquire-only listings, referred to the listing agent through Christopher's brokerage.
+// Hidden from everyone but admins until an admin turns the Homes switch on.
+const BROKERAGE = "TX Referral Alliance, Inc.";
+const REFERRAL_FORM = "https://www.txreferralalliance.com/need-to-place-a-referral-click-here";
+const isAdminUser = (u: { email: string } | null) => !!u && ADMINS.includes(u.email.toLowerCase());
+const homesOn = async () => (await db.select().from(settings).where(eq(settings.key, "homes")))[0]?.value === "on";
+const canSeeHomes = async (req: Request) => (await homesOn()) || isAdminUser(await getUser(req));
+const homeLine = (p: { beds: number | null; baths: string | null; sqft: number | null }) =>
+  [p.beds != null ? `${p.beds} bed` : "", p.baths ? `${p.baths} bath` : "", p.sqft != null ? `${p.sqft.toLocaleString("en-US")} sq ft` : ""].filter(Boolean).join(" · ");
+
 // Per-visitor rate limit (in memory): at most `max` hits per hour for each key.
 const limiter = (max: number) => {
   const hits = new Map<string, number[]>();
@@ -80,7 +90,8 @@ app.post("/api/invites", needAdmin, async (req, res) => {
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 
 app.post("/api/channels", needCurator, async (req, res) => {
-  const b = z.object({ title: z.string().min(1), description: z.string().optional() }).parse(req.body);
+  const b = z.object({ title: z.string().min(1), description: z.string().optional(), kind: z.enum(["pieces", "homes"]).optional() }).parse(req.body);
+  if (b.kind === "homes" && !isAdminUser(res.locals.user)) return void res.status(403).json({ error: "Only an admin can create a homes channel." });
   const slug = `${slugify(b.title)}-${randomBytes(2).toString("hex")}`;
   const [row] = await db.insert(channels).values({ id: randomUUID(), curatorId: res.locals.user.id, slug, ...b }).returning();
   res.status(201).json(row);
@@ -92,11 +103,21 @@ app.post("/api/channels/:id/pieces", needCurator, async (req, res) => {
     priceCents: z.number().int().nonnegative().optional(),
     shippingCents: z.number().int().min(0).max(1_000_000).optional(),
     imageUrl: z.union([z.url(), z.string().regex(IMG_PATH)]),
+    // Homes only
+    area: z.string().trim().max(80).optional(),
+    beds: z.number().int().min(0).max(99).optional(),
+    baths: z.string().trim().regex(/^\d{1,2}(\.5)?$/, "Baths as a number, e.g. 2 or 2.5").optional(),
+    sqft: z.number().int().min(0).max(1_000_000).optional(),
+    listedBy: z.string().trim().max(120).optional(),
+    listedBroker: z.string().trim().max(120).optional(),
+    listedBrokerUrl: z.url().optional(),
   }).parse(req.body);
   const [ch] = await db.select().from(channels)
     .where(and(eq(channels.id, req.params.id), eq(channels.curatorId, res.locals.user.id)));
   if (!ch) return void res.status(404).json({ error: "Channel not found" });
-  const [row] = await db.insert(pieces).values({ id: randomUUID(), channelId: ch.id, ...b }).returning();
+  const { area, beds, baths, sqft, listedBy, listedBroker, listedBrokerUrl, ...base } = b;
+  const home = ch.kind === "homes" ? { area, beds, baths, sqft, listedBy, listedBroker, listedBrokerUrl, shippingCents: 0 } : {};
+  const [row] = await db.insert(pieces).values({ id: randomUUID(), channelId: ch.id, ...base, ...home }).returning();
   res.status(201).json(row);
 });
 
@@ -129,10 +150,12 @@ const avatar = (name: string, image: string | null) => image
 // --- Public: channel page ---
 app.get("/c/:slug", async (req, res) => {
   const [ch] = await db.select().from(channels).where(eq(channels.slug, req.params.slug));
+  if (ch?.kind === "homes" && !(await canSeeHomes(req))) return void res.status(404).send(page("Not found", `<div class="msg">No such channel.</div>`));
   if (!ch) return void res.status(404).send(page("Not found", `<div class="msg">No such channel.</div>`));
   const [curator] = await db.select({ name: user.name, image: user.image, bio: user.bio }).from(user).where(eq(user.id, ch.curatorId));
   const items = await db.select().from(pieces).where(eq(pieces.channelId, ch.id)).orderBy(desc(pieces.createdAt));
   const cards = items.map((p) => tile(`/p/${p.id}`, thumbOf(p.imageUrl), p.title, p.status === "sold" ? "Sold" : money(p.priceCents), p.status, p.title, p.id)).join("");
+  const hidden = ch.kind === "homes" && !(await homesOn()) ? `<div class="thanks">Only you can see this. Homes are off for everyone else until you turn them on in Admin.</div>` : "";
   res.send(page(`${ch.title} — Curators Row`, `
     <header class="bare"><div class="ch-intro"><h1 class="line"><span>${esc(ch.title)}</span> <span class="soft">by ${esc(curator?.name ?? "")}</span>${ch.description ? ` <span class="soft">/ ${esc(ch.description)}</span>` : ""}</h1>
     ${curator?.bio || curator?.image ? `<div class="about">${avatar(curator.name, curator.image)}${curator.bio ? `<p>${esc(curator.bio)}</p>` : ""}</div>` : ""}</div>
@@ -145,7 +168,7 @@ app.get("/c/:slug", async (req, res) => {
         <p class="when-on">You're following ${esc(ch.title)}. Every email has an unsubscribe link.</p>
       </div>
       <small class="note" id="shareNote" aria-live="polite"></small></div></header>
-    ${wall(cards)}`));
+    ${hidden}${wall(cards)}`));
 });
 
 // --- Follow by email (no account) ---
@@ -153,7 +176,7 @@ app.post("/follow", async (req, res) => {
   const b = z.object({ channelId: z.string(), email: z.email() }).parse(req.body);
   const email = b.email.toLowerCase();
   const [ch] = await db.select().from(channels).where(eq(channels.id, b.channelId));
-  if (!ch) return void res.status(404).send(page("Not found", `<div class="msg">No such channel.</div>`));
+  if (!ch || (ch.kind === "homes" && !(await canSeeHomes(req)))) return void res.status(404).send(page("Not found", `<div class="msg">No such channel.</div>`));
   await db.insert(followers).values({ id: randomUUID(), email, channelId: ch.id, token: randomBytes(24).toString("hex") }).onConflictDoNothing();
   const [row] = await db.select().from(followers).where(and(eq(followers.email, email), eq(followers.channelId, ch.id)));
   if (row.confirmedAt) return void res.send(page("Following", `<div class="msg">You already follow this channel.</div>${markFollowing(ch.id)}`));
@@ -230,7 +253,7 @@ app.get("/api/me", needCurator, async (_req, res) => {
     out.push({ ...c, pieces: ps, followers: fc?.n ?? 0 });
   }
   const payouts = await payoutStatus(u.id);
-  res.json({ id: u.id, name: u.name, email: u.email, image: u.image ?? null, bio: u.bio ?? "", payouts, feePercent: FEE_PERCENT, isAdmin: ADMINS.includes(u.email.toLowerCase()), storageReady, channels: out });
+  res.json({ id: u.id, name: u.name, email: u.email, image: u.image ?? null, bio: u.bio ?? "", payouts, feePercent: FEE_PERCENT, isAdmin: ADMINS.includes(u.email.toLowerCase()), homesOn: await homesOn(), storageReady, channels: out });
 });
 
 app.patch("/api/me", needCurator, async (req, res) => {
@@ -300,7 +323,8 @@ app.get("/me", async (req, res) => {
         <textarea id="bioInput" maxlength="400" placeholder="A few lines about you: what you collect, where you're based, what draws you to a piece."></textarea><button>Save</button></form><p id="nameOut"></p></div>
     <div class="msg" style="border-top:1px solid var(--line)"><h1>New channel</h1>
       <form id="chForm" class="stack"><input name="title" placeholder="Channel title, e.g. Walnut &amp; Brass" required>
-        <input name="description" placeholder="One line about it (optional)"><button>Create channel</button></form><p id="chOut"></p></div>
+        <input name="description" placeholder="One line about it (optional)">
+        <select name="kind" id="chKind" aria-label="Kind of channel" hidden><option value="pieces">Furnishings and lighting</option><option value="homes">Homes (inquire only)</option></select><button>Create channel</button></form><p id="chOut"></p></div>
     <div id="payouts"></div>
     <div id="channels"></div>
     <script>
@@ -313,23 +337,24 @@ app.get("/me", async (req, res) => {
     }
     let ME = { storageReady: false };
 
-    function priceText(p) {
+    function priceText(p, home) {
       if (p.status === 'sold') return 'Sold';
       if (p.priceCents == null) return 'No price';
+      if (home) return money(p.priceCents) + (p.area ? ' · ' + p.area : '');
       return money(p.priceCents) + (p.shippingCents ? ' + ' + money(p.shippingCents) + ' shipping' : ' · free shipping');
     }
-    function pieceRow(p, reload) {
-      const info = h('div', {}, h('b', {}, p.title), h('small', {}, priceText(p)));
+    function pieceRow(p, reload, home) {
+      const info = h('div', {}, h('b', {}, p.title), h('small', {}, priceText(p, home)));
       const editBox = h('div', {});
       const edit = () => {
         const price = h('input', { type: 'number', min: '0', step: '0.01', placeholder: 'Price $', value: p.priceCents == null ? '' : String(p.priceCents / 100), inputmode: 'decimal' });
         const ship = h('input', { type: 'number', min: '0', step: '0.01', placeholder: 'Shipping $ (0 = free)', value: String((p.shippingCents || 0) / 100), inputmode: 'decimal' });
         const msg = h('small', {});
-        editBox.replaceChildren(h('div', { class: 'inline-edit' }, price, ship,
+        editBox.replaceChildren(h('div', { class: 'inline-edit' }, price, home ? null : ship,
           h('button', { onclick: async () => {
             const pr = parseFloat(price.value), sh = parseFloat(ship.value || '0');
-            if (isNaN(pr) || isNaN(sh) || pr < 0 || sh < 0) { msg.textContent = 'Enter a price and a shipping amount.'; return; }
-            try { await api('PATCH', '/api/pieces/' + p.id, { priceCents: Math.round(pr * 100), shippingCents: Math.round(sh * 100) }); reload(); }
+            if (isNaN(pr) || isNaN(sh) || pr < 0 || sh < 0) { msg.textContent = home ? 'Enter a price.' : 'Enter a price and a shipping amount.'; return; }
+            try { await api('PATCH', '/api/pieces/' + p.id, home ? { priceCents: Math.round(pr * 100) } : { priceCents: Math.round(pr * 100), shippingCents: Math.round(sh * 100) }); reload(); }
             catch (err) { msg.textContent = err.message; } } }, 'Save'),
           h('button', { class: 'ghost', onclick: () => editBox.replaceChildren() }, 'Cancel')), msg);
       };
@@ -337,7 +362,7 @@ app.get("/me", async (req, res) => {
         h('img', { src: thumb(p.imageUrl), alt: '' }),
         info,
         h('div', { class: 'acts' },
-          h('button', { class: 'ghost', onclick: edit }, 'Price & shipping'),
+          h('button', { class: 'ghost', onclick: edit }, home ? 'Price' : 'Price & shipping'),
           h('a', { href: '/p/' + p.id + '/sheet', target: '_blank' }, 'Tear sheet'),
           h('button', { class: 'ghost', onclick: async () => { try { await api('PATCH', '/api/pieces/' + p.id, { status: p.status === 'sold' ? 'available' : 'sold' }); reload(); } catch (err) { alert(err.message); } } }, p.status === 'sold' ? 'Mark available' : 'Mark sold'),
           h('button', { class: 'ghost', onclick: async () => { if (!confirm('Delete "' + p.title + '"?')) return; try { await api('DELETE', '/api/pieces/' + p.id); reload(); } catch (err) { alert(err.message); } } }, 'Delete')),
@@ -345,6 +370,7 @@ app.get("/me", async (req, res) => {
     }
 
     function addPieceForm(ch, reload) {
+      const home = ch.kind === 'homes';
       const out = h('p', {});
       const preview = h('img', { class: 'preview', alt: '', hidden: '' });
       const status = h('small', { class: 'tip' });
@@ -358,7 +384,7 @@ app.get("/me", async (req, res) => {
         const photo = file.files[0]; urls = null; keep.checked = false; keepRow.hidden = true;
         if (!photo) { upload = null; preview.hidden = true; status.textContent = ''; return; }
         preview.src = URL.createObjectURL(photo); preview.hidden = false;
-        status.textContent = 'Removing the background…';
+        status.textContent = home ? 'Uploading…' : 'Removing the background…';
         const mine = upload = (async () => {
           const up = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': photo.type || 'application/octet-stream' }, body: photo });
           const uj = await up.json().catch(() => ({})); if (!up.ok) throw new Error(uj.error || 'Upload failed');
@@ -366,6 +392,7 @@ app.get("/me", async (req, res) => {
         })();
         mine.then((uj) => {
           if (upload !== mine) return;
+          if (home) { urls = { originalUrl: uj.originalUrl }; show(); status.textContent = 'Photo ready.'; return; }
           urls = uj; show(); keepRow.hidden = !uj.cutoutUrl;
           status.textContent = uj.cutoutUrl ? 'Background removed.' : 'This background couldn’t be removed cleanly, so the original photo is used.';
         }, (err) => { if (upload === mine) status.textContent = err.message; });
@@ -379,11 +406,15 @@ app.get("/me", async (req, res) => {
             if (!upload) throw new Error('Choose a photo');
             out.textContent = 'Finishing the photo…';
             const uj = await upload;
-            imageUrl = keep.checked || !uj.cutoutUrl ? uj.originalUrl : uj.cutoutUrl;
+            imageUrl = home || keep.checked || !uj.cutoutUrl ? uj.originalUrl : uj.cutoutUrl;
           }
           out.textContent = 'Saving…';
+          const num = (k) => { const n = parseInt(String(d.get(k) || '').replace(/[^0-9]/g, ''), 10); return isNaN(n) ? undefined : n; };
+          const txt = (k) => String(d.get(k) || '').trim() || undefined;
           await api('POST', '/api/channels/' + ch.id + '/pieces', { title: d.get('title'), imageUrl,
-            description: d.get('description') || undefined, priceCents: isNaN(price) ? undefined : Math.round(price * 100), shippingCents: isNaN(ship) ? 0 : Math.round(ship * 100) });
+            description: d.get('description') || undefined, priceCents: isNaN(price) ? undefined : Math.round(price * 100),
+            ...(home ? { area: txt('area'), beds: num('beds'), baths: txt('baths'), sqft: num('sqft'), listedBy: txt('listedBy'), listedBroker: txt('listedBroker'), listedBrokerUrl: txt('listedBrokerUrl') }
+              : { shippingCents: isNaN(ship) ? 0 : Math.round(ship * 100) }) });
           reload();
         } catch (err) { out.textContent = err.message; btn.disabled = false; }
       } },
@@ -392,18 +423,29 @@ app.get("/me", async (req, res) => {
         ME.storageReady ? status : null,
         ME.storageReady ? preview : null,
         ME.storageReady ? keepRow : null,
-        h('input', { name: 'price', type: 'number', min: '0', step: '0.01', placeholder: 'Price in dollars (optional)', inputmode: 'decimal' }),
-        h('input', { name: 'shipping', type: 'number', min: '0', step: '0.01', placeholder: 'Shipping in dollars (0 or blank = free)', inputmode: 'decimal' }),
-        h('input', { name: 'description', placeholder: 'Details (optional)' }),
-        h('button', {}, 'Add piece'), out);
-      return h('details', {}, h('summary', {}, '+ Add a piece'), f);
+        h('input', { name: 'price', type: 'number', min: '0', step: '0.01', placeholder: home ? 'Price in dollars' : 'Price in dollars (optional)', inputmode: 'decimal' }),
+        home ? null : h('input', { name: 'shipping', type: 'number', min: '0', step: '0.01', placeholder: 'Shipping in dollars (0 or blank = free)', inputmode: 'decimal' }),
+        ...(home ? [
+          h('input', { name: 'area', placeholder: 'Area, e.g. Preston Hollow, Dallas', maxlength: '80' }),
+          h('div', { class: 'pair', style: 'grid-template-columns:1fr 1fr 1fr' },
+            h('input', { name: 'beds', type: 'number', min: '0', placeholder: 'Beds', inputmode: 'numeric' }),
+            h('input', { name: 'baths', placeholder: 'Baths, e.g. 2.5', inputmode: 'decimal' }),
+            h('input', { name: 'sqft', placeholder: 'Sq ft', inputmode: 'numeric' })),
+          h('input', { name: 'listedBy', placeholder: 'Listing agent', maxlength: '120' }),
+          h('input', { name: 'listedBroker', placeholder: 'Their brokerage', maxlength: '120' }),
+          h('input', { name: 'listedBrokerUrl', type: 'url', placeholder: 'Brokerage link (https://…)' }),
+        ] : []),
+        h(home ? 'textarea' : 'input', { name: 'description', placeholder: home ? 'About the home (optional)' : 'Details (optional)' }),
+        h('button', {}, home ? 'Add home' : 'Add piece'), out);
+      return h('details', {}, h('summary', {}, home ? '+ Add a home' : '+ Add a piece'), f);
     }
 
     function chanHead(ch) {
       const box = h('div', { class: 'chead' });
       const show = () => {
         box.replaceChildren(
-          h('div', {}, h('h1', { class: 'line' }, h('span', {}, ch.title), ' ', h('span', { class: 'soft' }, 'by ' + ME.name), ch.description ? h('span', { class: 'soft' }, ' / ' + ch.description) : null)),
+          h('div', {}, h('h1', { class: 'line' }, h('span', {}, ch.title), ' ', h('span', { class: 'soft' }, 'by ' + ME.name), ch.description ? h('span', { class: 'soft' }, ' / ' + ch.description) : null),
+            ch.kind === 'homes' ? h('small', {}, ME.homesOn ? 'Homes · public, inquire only' : 'Homes · hidden until you turn on homes in Admin') : null),
           h('div', { class: 'acts' },
             h('a', { href: '/c/' + ch.slug, target: '_blank' }, 'View ↗'),
             h('button', { class: 'ghost', onclick: edit }, 'Edit'),
@@ -470,13 +512,14 @@ app.get("/me", async (req, res) => {
       showAvatar(me);
       document.getElementById('photoPick').hidden = !me.storageReady;
       renderPayouts(me);
+      document.getElementById('chKind').hidden = !me.isAdmin;
       const root = document.getElementById('channels'); root.replaceChildren();
       if (!me.channels.length) root.append(h('div', { class: 'msg' }, h('small', {}, 'No channels yet. Create your first one above.')));
       for (const ch of me.channels) {
         root.append(h('section', { class: 'chan' },
           chanHead(ch),
           addPieceForm(ch, render),
-          ...ch.pieces.map((p) => pieceRow(p, render)),
+          ...ch.pieces.map((p) => pieceRow(p, render, ch.kind === 'homes')),
           ch.pieces.length ? null : h('small', { class: 'empty' }, 'Nothing in this channel yet.')));
       }
     }
@@ -488,7 +531,7 @@ app.get("/me", async (req, res) => {
     });
     document.getElementById('chForm').addEventListener('submit', async (e) => {
       e.preventDefault(); const d = new FormData(e.target); const out = document.getElementById('chOut');
-      try { await api('POST', '/api/channels', { title: d.get('title'), description: d.get('description') || undefined }); e.target.reset(); out.textContent = ''; render(); }
+      try { await api('POST', '/api/channels', { title: d.get('title'), description: d.get('description') || undefined, kind: d.get('kind') || undefined }); e.target.reset(); out.textContent = ''; render(); }
       catch (err) { out.textContent = err.message; }
     });
     render();
@@ -503,7 +546,9 @@ const loadPiece = async (id: string) => {
     id: pieces.id, title: pieces.title, description: pieces.description, priceCents: pieces.priceCents,
     imageUrl: pieces.imageUrl, status: pieces.status, shippingCents: pieces.shippingCents, reservedUntil: pieces.reservedUntil,
     payReady: payoutAccounts.chargesEnabled,
-    channelId: channels.id, channelTitle: channels.title, channelSlug: channels.slug,
+    channelId: channels.id, channelTitle: channels.title, channelSlug: channels.slug, kind: channels.kind,
+    area: pieces.area, beds: pieces.beds, baths: pieces.baths, sqft: pieces.sqft,
+    listedBy: pieces.listedBy, listedBroker: pieces.listedBroker, listedBrokerUrl: pieces.listedBrokerUrl,
     curatorName: user.name, curatorEmail: user.email,
   }).from(pieces).innerJoin(channels, eq(channels.id, pieces.channelId)).innerJoin(user, eq(user.id, channels.curatorId)).leftJoin(payoutAccounts, eq(payoutAccounts.curatorId, channels.curatorId)).where(eq(pieces.id, id));
   return row ?? null;
@@ -511,38 +556,60 @@ const loadPiece = async (id: string) => {
 
 app.get("/p/:id", async (req, res) => {
   const p = await loadPiece(req.params.id);
-  if (!p) return void res.status(404).send(page("Not found", `<div class="msg">No such piece.</div>`));
+  if (!p || (p.kind === "homes" && !(await canSeeHomes(req)))) return void res.status(404).send(page("Not found", `<div class="msg">No such piece.</div>`));
+  const isHome = p.kind === "homes";
   const others = await db.select().from(pieces).where(eq(pieces.channelId, p.channelId)).orderBy(desc(pieces.createdAt));
   const more = others.filter((o) => o.id !== p.id).slice(0, 4).map((o) =>
     tile(`/p/${o.id}`, thumbOf(o.imageUrl), o.title, o.status === "sold" ? "Sold" : money(o.priceCents), o.status, o.title, o.id)).join("");
-  const canBuy = stripeReady && p.status === "available" && !!p.payReady && (p.priceCents ?? 0) >= 50 && !p.curatorEmail.endsWith("@" + SAMPLE_DOMAIN);
+  const canBuy = !isHome && stripeReady && p.status === "available" && !!p.payReady && (p.priceCents ?? 0) >= 50 && !p.curatorEmail.endsWith("@" + SAMPLE_DOMAIN);
   const held = !!p.reservedUntil && new Date(p.reservedUntil) > new Date();
   const sold = p.status === "sold";
-  const specs = [
+  const listed = p.listedBy || p.listedBroker
+    ? [esc(p.listedBy ?? ""), p.listedBroker ? (p.listedBrokerUrl ? `<a href="${esc(p.listedBrokerUrl)}" target="_blank" rel="noopener">${esc(p.listedBroker)}</a>` : esc(p.listedBroker)) : ""].filter(Boolean).join(", ")
+    : "";
+  const specs = (isHome ? [
+    ["Price", sold ? "Sold" : p.priceCents != null ? esc(money(p.priceCents)) : ""],
+    ["Area", esc(p.area ?? "")],
+    ["Home", esc(homeLine(p))],
+    ["Listed by", listed],
+    ["Curator", esc(p.curatorName)],
+  ] : [
     ["Price", sold ? "Sold" : p.priceCents != null ? esc(money(p.priceCents)) : ""],
     ["Shipping", sold || p.priceCents == null ? "" : p.shippingCents ? esc(money(p.shippingCents)) : "Free"],
     ["Curator", esc(p.curatorName)],
     ["Channel", `<a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a>`],
-  ].filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
+  ]).filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
   // Soft squares only beside Buy now, to match the button; bare when they stand alone (sold, held, not for sale).
   const withBuy = canBuy && !sold && !held, ic = withBuy ? "soft" : "";
   const icons = `${heartBtn(p.id, p.title, ic)}${shareBtn("Share this piece", ic)}<a class="sheet" href="/p/${esc(p.id)}/sheet" target="_blank" rel="noopener">Tear sheet</a>`;
   const buy = !canBuy || sold ? `<div class="buy-row icons-only">${icons}</div><p class="note" id="shareNote" aria-live="polite"></p>` : held
     ? `<p class="held">Someone is checking out with this piece right now. If they don't finish, it will be available again shortly.</p><div class="buy-row icons-only">${icons}</div><p class="note" id="shareNote" aria-live="polite"></p>`
     : `<div class="buy"><div class="buy-row"><button id="buyBtn" type="button">Buy now</button>${icons}</div><p class="note" id="shareNote" aria-live="polite"></p><p id="buyOut"></p><p class="fine">Ships from the curator. Read the <a href="/fine-print#refunds">refund policy</a>.</p></div>`;
-  const ask = sold
+  const ask = isHome ? (sold
+    ? `<div class="ask"><h2>This home has sold</h2><p>Follow <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a> to hear when new homes are added.</p></div>`
+    : `<div class="ask"><h2>Inquire about this home</h2>
+        <form id="ask" class="stack" data-home="1"><input name="name" placeholder="Your name" aria-label="Your name" required maxlength="120" autocomplete="name">
+          <input type="email" name="email" placeholder="Your email" aria-label="Your email" required autocomplete="email">
+          <input type="tel" name="phone" placeholder="Your phone" aria-label="Your phone" required maxlength="40" autocomplete="tel">
+          <select name="agent" aria-label="Are you already working with an agent?" required><option value="" disabled selected>Are you already working with an agent?</option><option value="no">No, not yet</option><option value="yes">Yes, I have an agent</option></select>
+          <textarea name="message" aria-label="Message" placeholder="Hi ${esc(p.curatorName.split(" ")[0])}, I'd like to know more about this home…" required maxlength="2000"></textarea>
+          <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+          <button>Send inquiry</button></form><p id="askOut"></p>
+        <p class="fine">${esc(p.curatorName)}, a licensed agent with ${esc(BROKERAGE)}, reads every inquiry and introduces you to the listing agent.</p></div>`)
+    : sold
     ? `<div class="ask"><h2>This piece has sold</h2><p>Follow <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a> to hear when ${esc(p.curatorName)} adds new pieces.</p></div>`
     : `<div class="ask"><h2>Ask about this piece</h2>
         <form id="ask" class="stack"><input type="email" name="email" placeholder="Your email" aria-label="Your email" required>
           <textarea name="message" aria-label="Message" placeholder="Hi ${esc(p.curatorName)}, I'm interested in this piece…" required maxlength="2000"></textarea>
           <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
           <button>Send message</button></form><p id="askOut"></p></div>`;
+  const hiddenNote = isHome && !(await homesOn()) ? `<div class="thanks">Only you can see this. Homes are off for everyone else until you turn them on in Admin.</div>` : "";
   const paid = req.query.paid === "1" ? `<div class="thanks">Thank you. Your payment is in and a receipt is on its way to your email. ${esc(p.curatorName)} will ship this to you.</div>` : "";
   const og = `<meta property="og:title" content="${esc(p.title)} · ${esc(p.channelTitle)}"><meta property="og:description" content="${esc(p.priceCents != null ? money(p.priceCents) + " · " : "")}by ${esc(p.curatorName)} on Curators Row"><meta property="og:image" content="${esc(absUrl(p.imageUrl))}"><meta property="og:type" content="website">`;
   res.send(page(`${p.title} — ${p.channelTitle}`, `
     <div class="split">
       <div class="figure"><img src="${esc(p.imageUrl)}" alt="${esc(p.title)}"></div>
-      <div class="info">${paid}
+      <div class="info">${paid}${hiddenNote}
         <p class="crumb"><a href="/">Channels</a> / <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a></p>
         <h1 class="display">${esc(p.title)}</h1>
         <dl class="specs">${specs}</dl>
@@ -572,7 +639,7 @@ app.get("/p/:id", async (req, res) => {
         const r = await fetch('/api/pieces/' + PIECE + '/inquiry', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error || 'Could not send');
-        f.replaceChildren(); out.textContent = 'Sent. ' + CURATOR + ' will reply to your email.';
+        f.replaceChildren(); out.textContent = 'Sent. ' + CURATOR + (f.dataset.home ? ' will be in touch soon.' : ' will reply to your email.');
       } catch (err) { out.textContent = err.message; btn.disabled = false; }
     });
     </script>`, "", og));
@@ -581,11 +648,14 @@ app.get("/p/:id", async (req, res) => {
 // --- Tear sheet: one printable page per piece, for a curator to hand or send to a client. ---
 app.get("/p/:id/sheet", async (req, res) => {
   const p = await loadPiece(req.params.id);
+  if (p?.kind === "homes" && !(await canSeeHomes(req))) return void res.status(404).send(page("Not found", `<div class="msg">No such piece.</div>`));
   if (!p) return void res.status(404).send(page("Not found", `<div class="msg">No such piece.</div>`));
   const link = `${BASE_URL}/p/${p.id}`;
+  const home = p.kind === "homes";
   const specs = [
     ["Price", p.status === "sold" ? "Sold" : p.priceCents != null ? money(p.priceCents) : "Price on request"],
-    ["Shipping", p.status === "sold" || p.priceCents == null ? "" : p.shippingCents ? money(p.shippingCents) : "Free"],
+    ...(home ? [["Area", p.area ?? ""], ["Home", homeLine(p)], ["Listed by", [p.listedBy, p.listedBroker].filter(Boolean).join(", ")]] : []),
+    ["Shipping", home || p.status === "sold" || p.priceCents == null ? "" : p.shippingCents ? money(p.shippingCents) : "Free"],
     ["Curator", p.curatorName],
     ["Channel", p.channelTitle],
   ].filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("");
@@ -622,11 +692,36 @@ h1{font:700 22px/1.2 var(--sans);text-transform:uppercase;letter-spacing:.03em;m
 });
 
 app.post("/api/pieces/:id/inquiry", async (req, res) => {
-  const b = z.object({ email: z.email(), message: z.string().trim().min(2).max(2000), website: z.string().optional() }).parse(req.body);
+  const b = z.object({
+    email: z.email(), message: z.string().trim().min(2).max(2000), website: z.string().optional(),
+    name: z.string().trim().min(1).max(120).optional(), phone: z.string().trim().min(7).max(40).optional(), agent: z.enum(["yes", "no"]).optional(),
+  }).parse(req.body);
   if (b.website) return void res.json({ sent: true }); // hidden field filled in: a bot. Pretend it worked.
   if (tooManyAsks(req.ip ?? "unknown")) return void res.status(429).json({ error: "Too many messages. Please try again later." });
   const p = await loadPiece(req.params.id);
-  if (!p) return void res.status(404).json({ error: "Piece not found" });
+  if (!p || (p.kind === "homes" && !(await canSeeHomes(req)))) return void res.status(404).json({ error: "Piece not found" });
+  if (p.kind === "homes") {
+    // Home inquiries come to the admins, laid out in the order of the brokerage's referral form.
+    if (!b.name || !b.phone || !b.agent) return void res.status(400).json({ error: "Please add your name, phone and whether you have an agent." });
+    const link = `${BASE_URL}/p/${p.id}`;
+    const row = (k: string, v: string) => `<tr><td style="padding:6px 16px 6px 0;color:#7b775f;font-size:15px;vertical-align:top;white-space:nowrap">${k}</td><td style="padding:6px 0;font-size:17px">${v}</td></tr>`;
+    const table = `<table role="presentation" style="border-collapse:collapse;margin:0 0 18px">`
+      + row("Name", esc(b.name)) + row("Phone", esc(b.phone)) + row("Email", esc(b.email))
+      + row("Working with an agent", b.agent === "yes" ? "<b>Yes</b> (check before placing a referral)" : "No")
+      + row("Home", `${esc(p.title)}${p.area ? `, ${esc(p.area)}` : ""}${p.priceCents != null ? ` · ${esc(money(p.priceCents))}` : ""}`)
+      + row("Listed by", esc([p.listedBy, p.listedBroker].filter(Boolean).join(", ") || "Not set")) + `</table>`;
+    const html = emailShell({
+      preview: `${b.name} asked about ${p.title}`, heading: "A home inquiry", sub: p.title,
+      body: table
+        + `<div style="margin:0 0 18px;padding:2px 0 2px 14px;border-left:3px solid #dcd6ca;white-space:pre-wrap;font-size:17px;line-height:1.6">${esc(b.message)}</div>`
+        + para("Reply to this email to answer them directly. When you're ready, place the referral with your brokerage.")
+        + button("Place referral", REFERRAL_FORM)
+        + para(`<a href="${esc(link)}" style="color:#454d28">View the home</a>`),
+      footer: `Sent from the Inquire about this home form on Curators Row. Referrals go through ${BROKERAGE}`,
+    });
+    for (const to of ADMINS) await sendMail(to, `Home inquiry: ${p.title}`, html, { replyTo: b.email });
+    return void res.json({ sent: true });
+  }
   if (!p.curatorEmail.endsWith("@" + SAMPLE_DOMAIN)) { // sample curators have no inbox: demo only
     const link = `${BASE_URL}/p/${p.id}`;
     await sendMail(p.curatorEmail, `Question about ${p.title}`,
@@ -659,6 +754,12 @@ app.post("/unsubscribe", async (req, res) => {
 });
 
 // Admin: send the digest now (useful for testing and after a long pause).
+app.post("/api/admin/homes", needAdmin, async (req, res) => {
+  const b = z.object({ on: z.boolean() }).parse(req.body);
+  const value = b.on ? "on" : "off";
+  await db.insert(settings).values({ key: "homes", value }).onConflictDoUpdate({ target: settings.key, set: { value } });
+  res.json({ homes: value });
+});
 app.post("/api/admin/digest", needAdmin, async (_req, res) => res.json(await runDigest()));
 app.get("/api/admin/sample", needAdmin, async (_req, res) => res.json(await sampleStatus()));
 app.post("/api/admin/sample", needAdmin, async (_req, res) => res.json(await addSample()));
@@ -848,10 +949,16 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
     document.querySelectorAll('.resend').forEach((b) => b.addEventListener('click', () => invite(b.dataset.name, b.dataset.email)));
     </script>`));
 
+  const homes = await homesOn();
+  const homeChs = await db.select({ n: sql<number>`count(*)::int` }).from(channels).where(eq(channels.kind, "homes"));
+  const homesSub = homes ? "On. Homes channels are public, with an Inquire button instead of Buy." : "Off. Homes channels and listings are hidden from everyone but you.";
   res.send(page("Admin — Curators Row", `
     <header style="padding:14px 0 12px"><small>Admin · signed in as ${esc(u.email)}</small></header>
     <div class="msg" id="sales-sec"><h1>Sales</h1><p class="sub">${salesSub}</p><p style="font-size:15px">Every order across curators. Refund all or part; it always goes back to the buyer.</p><div id="sales"></div></div>
     <div class="msg" style="border-top:1px solid var(--line)"><h1><a href="/admin/curators">Curators</a></h1><p class="sub">${curSub}</p></div>
+    <div class="msg" style="border-top:1px solid var(--line)"><h1>Homes</h1><p class="sub">${homesSub}</p>
+      <p style="font-size:15px;max-width:60ch">${pl(homeChs[0].n, "homes channel")}. Create them from <a href="/me">Your channels</a>. Every home inquiry comes to you, with a link to place the referral with ${esc(BROKERAGE)}</p>
+      <div class="acts left" style="margin-top:12px"><button id="homesBtn" class="${homes ? "ghost" : ""}" data-on="${homes ? "1" : ""}">${homes ? "Turn off homes" : "Turn on homes"}</button></div><p id="homesOut"></p></div>
     <details class="tools" id="tools"><summary>Testing tools${stripeTestMode ? " · sandbox only" : ""}</summary>
       <div class="acts left"><button id="digest" class="ghost">Send follower digest now</button><button id="sampleAdd" class="ghost">Add sample data</button><button id="sampleDel" class="ghost">Remove sample data</button><button id="ordDel" class="ghost" hidden>Clear test orders</button></div>
       <p id="tout"></p><small id="sampleInfo"></small></details>
@@ -859,6 +966,12 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
     ${CLIENT_JS}
     const tout = document.getElementById('tout');
     ${callJs}
+    document.getElementById('homesBtn').addEventListener('click', async (e) => {
+      const on = !e.target.dataset.on;
+      if (!confirm(on ? 'Turn on homes? Your homes channels become public.' : 'Turn off homes? Homes channels are hidden again from everyone but you.')) return;
+      const { ok, j } = await call('POST', '/api/admin/homes', { on });
+      if (ok) location.reload(); else document.getElementById('homesOut').textContent = j.error || 'Failed';
+    });
     async function sampleInfo() {
       const { j } = await call('GET', '/api/admin/sample');
       document.getElementById('sampleInfo').textContent = j.curators ? 'Sample data is on: ' + j.curators + ' curators, ' + j.channels + ' channels, ' + j.pieces + ' pieces.' : 'No sample data loaded.';
@@ -965,15 +1078,17 @@ app.get("/saved", (_req, res) => {
     </script>`));
 });
 
-app.get("/", async (_req, res) => {
-  const chs = await db.select({ id: channels.id, slug: channels.slug, title: channels.title, description: channels.description, curator: user.name })
+app.get("/", async (req, res) => {
+  const chs = await db.select({ id: channels.id, slug: channels.slug, title: channels.title, description: channels.description, curator: user.name, kind: channels.kind })
     .from(channels).innerJoin(user, eq(user.id, channels.curatorId)).orderBy(desc(channels.createdAt)).limit(48);
+  const showHomes = await canSeeHomes(req);
   const cards: string[] = [];
   for (const c of chs) {
+    if (c.kind === "homes" && !showHomes) continue;
     const ps = await db.select().from(pieces).where(eq(pieces.channelId, c.id)).orderBy(desc(pieces.createdAt));
     if (!ps.length) continue;
     const cover = ps.find((p) => p.status === "available") ?? ps[0];
-    cards.push(tile(`/c/${c.slug}`, thumbOf(cover.imageUrl), c.title, `by ${c.curator} · ${ps.length} piece${ps.length === 1 ? "" : "s"}`, "", ""));
+    cards.push(tile(`/c/${c.slug}`, thumbOf(cover.imageUrl), c.title, `by ${c.curator} · ${ps.length} ${c.kind === "homes" ? "home" : "piece"}${ps.length === 1 ? "" : "s"}`, "", ""));
   }
   res.send(page("Curators Row", `<header class="intro bare"><h1 class="sr">Collected channels</h1><p>Considered homes, furnishings and lighting.</p></header>
     ${wall(cards.join(""))}`));

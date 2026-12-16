@@ -50,6 +50,13 @@
       "when": 1797400000000,
       "tag": "0006_curator_bio",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797431611419,
+      "tag": "0007_homes",
+      "breakpoints": true
     }
   ]
 }

@@ -235,10 +235,11 @@ export const paymentsRouter = (getUser: GetUser, isAdmin: (email: string) => boo
     const [p] = await db.select({
       id: pieces.id, title: pieces.title, priceCents: pieces.priceCents, shippingCents: pieces.shippingCents,
       imageUrl: pieces.imageUrl, status: pieces.status, curatorId: channels.curatorId, curatorEmail: user.email,
-      acct: payoutAccounts.stripeAccountId, ready: payoutAccounts.chargesEnabled,
+      acct: payoutAccounts.stripeAccountId, ready: payoutAccounts.chargesEnabled, kind: channels.kind,
     }).from(pieces).innerJoin(channels, eq(channels.id, pieces.channelId)).innerJoin(user, eq(user.id, channels.curatorId))
       .leftJoin(payoutAccounts, eq(payoutAccounts.curatorId, channels.curatorId)).where(eq(pieces.id, req.params.id));
     if (!p) return void res.status(404).json({ error: "Piece not found" });
+    if (p.kind === "homes") return void res.status(409).json({ error: "Homes aren't sold here. Use the inquiry form instead." });
     if (p.status !== "available") return void res.status(409).json({ error: "This piece has sold." });
     if (!p.acct || !p.ready || p.curatorEmail.endsWith("@" + SAMPLE_DOMAIN) || !p.priceCents || p.priceCents < 50)
       return void res.status(409).json({ error: "This piece can't be bought online yet. Ask the curator about it instead." });

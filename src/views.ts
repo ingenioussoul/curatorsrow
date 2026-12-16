@@ -16,6 +16,7 @@ header h1.line{font-size:22px}.soft{font-weight:400;font-style:italic;color:var(
 nav a{margin-left:20px;font-size:15px;letter-spacing:.04em}
 p{margin:4px 0;color:var(--muted);max-width:62ch}small{display:block;color:var(--muted);font-size:15px}small.tip{font-size:15px;font-style:italic;margin-top:-4px}
 input{font:inherit;font-size:15px;padding:6px 11px;border:1px solid #bfbb9f;border-radius:12px;background:#faf9f0;color:var(--ink);min-width:0}
+select{font:inherit;font-size:15px;padding:7px 11px;border:1px solid #bfbb9f;border-radius:12px;background:#faf9f0;color:var(--ink);min-width:0;width:100%}select:invalid{color:#8a8670}
 textarea{font:inherit;font-size:15px;padding:7px 11px;border:1px solid #bfbb9f;border-radius:12px;background:#faf9f0;color:var(--ink);min-height:90px;resize:vertical;min-width:0}
 textarea:focus,input:focus{outline:2px solid var(--olive);outline-offset:1px;border-color:var(--olive)}input::placeholder{color:#a19d85}
 button{font:inherit;font-size:15px;font-weight:500;letter-spacing:0;text-transform:none;padding:6px 16px;line-height:1.4;border:0;background:var(--ink);color:#f7f5ea;border-radius:14px;cursor:pointer;transition:background .15s,transform .1s}
@@ -28,7 +29,7 @@ form.stack{display:flex;flex-direction:column;gap:10px;max-width:440px}
 .minis{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:16px}.mini{text-decoration:none;display:block}.mini img,.mini i{display:block;width:100%;aspect-ratio:1;object-fit:contain;padding:7%;background:var(--mat)}.mini b{display:block;font-weight:400;font-size:15px;margin-top:8px;line-height:1.3}.mini span{font-size:15px;font-style:italic;color:var(--muted)}
 .mini img,.mini i{margin:18px 0 6px}.held{font-style:italic}.thanks{background:var(--mat);padding:14px 18px;border-radius:12px;margin-bottom:18px}.price+small{display:block;margin-top:-2px}
 .mini img{box-sizing:border-box}
-@supports(corner-shape:squircle){button,input,textarea,.menu-panel,.menu-panel a,.mini img,.mini i{corner-shape:squircle;border-radius:calc(var(--r,14px)*1.6)}.mini img,.mini i,.menu-panel{--r:18px}input,textarea{--r:12px}}
+@supports(corner-shape:squircle){button,input,textarea,select,.menu-panel,.menu-panel a,.mini img,.mini i{corner-shape:squircle;border-radius:calc(var(--r,14px)*1.6)}.mini img,.mini i,.menu-panel{--r:18px}input,textarea,select{--r:12px}}
 header.intro{padding:0 0 20px;margin-top:-6px}header.intro p{font-size:15px;font-style:italic;max-width:none;margin:0}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 details.tools{border-top:1px solid var(--line);padding:18px 0 30px}details.tools summary{cursor:pointer;color:var(--muted);font-size:15px}details.tools .acts{margin-top:14px}.msg{padding:30px 0}.sub{margin:-6px 0 12px;color:var(--muted);font-size:15px}.due{font-weight:500;color:#9c3f24}.sec-head{padding-bottom:0}.msg h1{font-size:17px;margin-bottom:10px}
 .chan{border-top:1px solid var(--line);padding:6px 0 12px}
@@ -74,7 +75,7 @@ header.bare{border-bottom:0}.wall-head{font:700 15px var(--sans);letter-spacing:
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .foot{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap:wrap;padding:26px 0 40px;border-top:1px solid var(--line);color:var(--muted);font-size:15px}
 .foot nav a{margin:0 0 0 20px;letter-spacing:0}
-@media(pointer:coarse){input,button{min-height:40px}input,textarea{font-size:17px}button{font-size:15px}button.dots,.menu-panel a{width:40px;height:40px;min-height:0}.menu-panel a span{right:50px}summary{min-height:44px;display:flex;align-items:center}}
+@media(pointer:coarse){input,button,select{min-height:40px}input,textarea,select{font-size:17px}button{font-size:15px}button.dots,.menu-panel a{width:40px;height:40px;min-height:0}.menu-panel a span{right:50px}summary{min-height:44px;display:flex;align-items:center}}
 @media(max-width:600px){.shell{padding:0 18px}.top{padding-top:20px}header{padding:20px 0 16px}header h1.line{font-size:22px}h1{font-size:22px}
 .follow-wrap,form.follow{width:100%}form.follow input{width:auto}.prow .acts{flex-basis:100%;justify-content:flex-start;margin-left:78px}
 header nav{flex-basis:100%}header nav a:first-child{margin-left:0}
