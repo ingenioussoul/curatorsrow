@@ -68,7 +68,7 @@ export const privacyPage = () => doc("Privacy",
 export const termsPage = () => doc("Terms",
   "The rules for using Curators Row, as a visitor, a buyer or a curator.",
   `<h2>What Curators Row is</h2>
-  <p>Curators Row is an invite-only marketplace for home furnishings and objects, operated by Ingenious Soul. Curators, who are independent sellers and not employees or agents of ours, list pieces in channels. We provide the site, the checkout and the emails.</p>
+  <p>Curators Row is an invite-only marketplace for home furnishings and lighting, operated by Ingenious Soul. Curators, who are independent sellers and not employees or agents of ours, list pieces in channels. We provide the site, the checkout and the emails.</p>
 
   <h2>For everyone</h2>
   <ul>
