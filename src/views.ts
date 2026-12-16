@@ -77,16 +77,61 @@ header.bare{border-bottom:0}.wall-head{font:700 15px var(--sans);letter-spacing:
 @media(max-width:600px){.shell{padding:0 18px}.top{padding-top:20px}header{padding:20px 0 16px}header h1.line{font-size:22px}h1{font-size:22px}
 .follow-wrap,form.follow{width:100%}form.follow input{width:auto}.prow .acts{flex-basis:100%;justify-content:flex-start;margin-left:78px}
 header nav{flex-basis:100%}header nav a:first-child{margin-left:0}
-.foot nav a{margin:0 16px 0 0}}`;
+.foot nav a{margin:0 16px 0 0}}
+/* Icons: thin olive line, no background. Hearts save on this device, share opens the phone's share sheet, the bell opens the follow panel. */
+.ib{width:40px;height:40px;padding:0;display:inline-grid;place-items:center;background:transparent;border-radius:14px;color:var(--olive-d);flex:none}
+.ib:hover{background:var(--mat)}.ib svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.ib.on svg,.ib[aria-pressed=true] svg{fill:var(--olive);stroke:var(--olive)}
+.ib.soft{width:42px;height:42px;background:rgba(91,101,53,.13)}.ib.soft:hover{background:rgba(91,101,53,.22)}
+.bw{position:relative;display:inline-flex}.bw .lbl{position:absolute;bottom:46px;left:50%;transform:translateX(-50%);white-space:nowrap;background:var(--olive-d);color:#f7f5ea;font-size:15px;line-height:1;padding:7px 10px;border-radius:10px;opacity:0;pointer-events:none;transition:opacity .15s}
+.bw:hover .lbl,.bw:has(:focus-visible) .lbl{opacity:1}.bw:has([aria-expanded=true]) .lbl{opacity:0}
+.ch-acts{position:relative;display:flex;flex-direction:column;align-items:flex-end;gap:4px}.ch-acts .row{display:flex;gap:4px}.note{font-size:15px;font-style:italic;color:var(--muted);min-height:1em}
+.pop{position:absolute;right:0;top:48px;width:320px;max-width:calc(100vw - 36px);background:#faf9f0;border:1px solid var(--line);border-radius:18px;box-shadow:0 10px 30px rgba(43,42,30,.12);padding:18px;display:flex;flex-direction:column;gap:10px;z-index:20}
+.pop[hidden]{display:none}.pop label,.pop p{font-size:15px;line-height:1.4;color:var(--ink);margin:0}.pop form.follow input{width:auto;background:#fff}
+.pop .when-on,.pop.on .when-off,.pop.on form{display:none}.pop.on .when-on{display:block}
+.saved-link{display:none;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:14px;text-decoration:none;font-size:15px;color:var(--olive-d)}.saved-link.has{display:inline-flex}.saved-link:hover{background:var(--mat)}
+.saved-link svg{width:20px;height:20px;fill:var(--olive);stroke:var(--olive);stroke-width:1.5;stroke-linejoin:round}.top-r{display:flex;align-items:center;gap:4px}
+.tile{position:relative}.tile-a{text-decoration:none;color:inherit}.tile-a::after{content:"";position:absolute;inset:0}.tile .heart{position:absolute;right:16px;bottom:20px;z-index:1}.tile.saveable b,.tile.saveable span{padding-right:36px}
+.buy-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.icons-only{margin:28px 0 6px}
+@media(pointer:coarse){.bw .lbl{display:none}.ib{width:44px;height:44px}}
+@media(max-width:600px){.ch-acts{align-items:flex-start}.pop{left:0;right:auto}}`;
+
+// Line icons (24px grid, drawn by CSS stroke so they follow currentColor).
+export const ICON = {
+  heart: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>`,
+  share: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><path d="M16 6l-4-4-4 4"/><path d="M12 2v13"/></svg>`,
+  bell: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>`,
+};
+// Heart button for one piece. Saves live in this browser only (shoppers have no accounts).
+export const heartBtn = (id: string, name: string, cls = "") =>
+  `<button type="button" class="ib heart ${cls}" data-save="${esc(id)}" aria-pressed="false" aria-label="Save ${esc(name)}">${ICON.heart}</button>`;
+// Share button: the phone's share sheet where there is one, else copies the link. Uses the page's own URL unless data-url is given.
+export const shareBtn = (label: string, cls = "", url = "") =>
+  `<button type="button" class="ib ${cls}" data-share${url ? ` data-url="${esc(url)}"` : ""} aria-label="${esc(label)}">${ICON.share}</button>`;
+
+// Runs on every page: hearts, the saved count, share, the follow panel and its "following" state.
+const ICON_JS = `(function(){var SK="cr-saved",FK="cr-following";function get(k){try{return JSON.parse(localStorage.getItem(k)||"[]")}catch(e){return[]}}function put(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+function paint(){var s=get(SK);document.querySelectorAll("[data-save]").forEach(function(b){var on=s.indexOf(b.dataset.save)>=0;b.setAttribute("aria-pressed",on?"true":"false");b.setAttribute("aria-label",(on?"Remove ":"Save ")+b.getAttribute("aria-label").replace(/^(Save|Remove) /,""))});var l=document.getElementById("savedLink");if(l){l.classList.toggle("has",s.length>0);document.getElementById("savedN").textContent=s.length}
+var f=get(FK);document.querySelectorAll("[data-follow-ch]").forEach(function(b){var on=f.indexOf(b.dataset.followCh)>=0;b.classList.toggle("on",on);b.setAttribute("aria-label",on?"Following":"Follow");var w=b.closest(".bw");if(w)w.querySelector(".lbl").textContent=on?"Following":"Follow";var p=document.getElementById(b.getAttribute("aria-controls"));if(p)p.classList.toggle("on",on)})}
+document.addEventListener("click",function(e){var t=e.target.closest&&e.target.closest("[data-save],[data-share],[data-pop]");
+document.querySelectorAll(".pop").forEach(function(p){if(!p.hidden&&!p.contains(e.target)&&!(t&&t.getAttribute("aria-controls")===p.id)){p.hidden=true;var o=document.querySelector('[aria-controls="'+p.id+'"]');if(o)o.setAttribute("aria-expanded","false")}});if(!t)return;
+if(t.dataset.save!=null){e.preventDefault();var s=get(SK),i=s.indexOf(t.dataset.save);if(i>=0)s.splice(i,1);else s.unshift(t.dataset.save);put(SK,s.slice(0,200));paint();if(t.dataset.drop!=null&&i>=0)t.closest(".tile").remove()}
+else if(t.dataset.share!=null){var u=t.dataset.url?new URL(t.dataset.url,location.href).href:location.href.split("#")[0],n=document.getElementById("shareNote");if(navigator.share)navigator.share({title:document.title,url:u}).catch(function(){});else if(navigator.clipboard)navigator.clipboard.writeText(u).then(function(){if(n){n.textContent="Link copied.";setTimeout(function(){n.textContent=""},2000)}})}
+else{var p=document.getElementById(t.getAttribute("aria-controls"));p.hidden=!p.hidden;t.setAttribute("aria-expanded",p.hidden?"false":"true");if(!p.hidden){var i2=p.querySelector("input[type=email]");if(i2&&!p.classList.contains("on"))i2.focus()}}});
+document.addEventListener("keydown",function(e){if(e.key==="Escape")document.querySelectorAll(".pop").forEach(function(p){p.hidden=true})});window.addEventListener("storage",paint);paint()})();`;
+// Mark a channel as followed in this browser (after the follow is confirmed).
+export const markFollowing = (channelId: string) =>
+  `<script>try{var a=JSON.parse(localStorage.getItem("cr-following")||"[]");if(a.indexOf(${JSON.stringify(channelId)})<0)a.push(${JSON.stringify(channelId)});localStorage.setItem("cr-following",JSON.stringify(a))}catch(e){}</script>`;
 
 export const page = (title: string, body: string, cls = "", head = "") =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f4f1ea"><title>${esc(title)}</title>${head}<style>${css}</style></head><body${cls ? ` class="${cls}"` : ""}>
-<div class="shell page"><div class="top"><a class="mark" href="/">Curators Row</a><div class="menu"><button type="button" class="dots" id="menuBtn" aria-label="Menu" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/></svg></button><div class="menu-panel" id="menuPanel" hidden><a href="/">Browse channels</a><div id="menuMore"></div><a id="menuSign" href="/signin">Curator sign-in</a></div></div></div>${body}</div>
-<footer class="shell"><div class="foot"><span>Curators Row · Considered furnishings and objects</span><nav><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/refunds">Refunds</a></nav></div></footer><script>(function(){var b=document.getElementById("menuBtn"),p=document.getElementById("menuPanel");function shut(){p.hidden=true;b.setAttribute("aria-expanded","false")}b.addEventListener("click",function(e){e.stopPropagation();var o=p.hidden;p.hidden=!o;b.setAttribute("aria-expanded",o?"true":"false")});document.addEventListener("click",function(e){if(!p.contains(e.target)||(e.target.closest&&e.target.closest("a")))shut()});document.addEventListener("keydown",function(e){if(e.key==="Escape")shut()});fetch("/api/session").then(function(r){return r.json()}).then(function(s){if(!s.in)return;document.getElementById("menuSign").remove();var m=document.getElementById("menuMore");m.innerHTML='<a href="/me">My channels</a><a href="/orders">Orders'+(s.toShip?' ('+s.toShip+' to ship)':'')+'</a>'+(s.admin?'<a href="/admin">Admin</a><a href="/admin/curators">Curators</a>':'')}).catch(function(){})})();</script></body></html>`;
+<div class="shell page"><div class="top"><a class="mark" href="/">Curators Row</a><div class="top-r"><a class="saved-link" id="savedLink" href="/saved" aria-label="Saved pieces">${ICON.heart}<span id="savedN"></span></a><div class="menu"><button type="button" class="dots" id="menuBtn" aria-label="Menu" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/></svg></button><div class="menu-panel" id="menuPanel" hidden><a href="/">Browse channels</a><div id="menuMore"></div><a id="menuSign" href="/signin">Curator sign-in</a></div></div></div></div>${body}</div>
+<footer class="shell"><div class="foot"><span>Curators Row · Considered furnishings and objects</span><nav><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/refunds">Refunds</a></nav></div></footer><script>(function(){var b=document.getElementById("menuBtn"),p=document.getElementById("menuPanel");function shut(){p.hidden=true;b.setAttribute("aria-expanded","false")}b.addEventListener("click",function(e){e.stopPropagation();var o=p.hidden;p.hidden=!o;b.setAttribute("aria-expanded",o?"true":"false")});document.addEventListener("click",function(e){if(!p.contains(e.target)||(e.target.closest&&e.target.closest("a")))shut()});document.addEventListener("keydown",function(e){if(e.key==="Escape")shut()});fetch("/api/session").then(function(r){return r.json()}).then(function(s){if(!s.in)return;document.getElementById("menuSign").remove();var m=document.getElementById("menuMore");m.innerHTML='<a href="/me">My channels</a><a href="/orders">Orders'+(s.toShip?' ('+s.toShip+' to ship)':'')+'</a>'+(s.admin?'<a href="/admin">Admin</a><a href="/admin/curators">Curators</a>':'')}).catch(function(){})})();${ICON_JS}</script></body></html>`;
 
 // One tile in the public wall: image, bold name, one quiet line under it.
-export const tile = (href: string, img: string, name: string, sub: string, cls = "", alt = name) =>
-  `<a class="tile ${cls}" href="${esc(href)}"><div class="tile-img"><img src="${esc(img)}" alt="${esc(alt)}" loading="lazy"></div><b>${esc(name)}</b><span>${esc(sub)}</span></a>`;
+export const tile = (href: string, img: string, name: string, sub: string, cls = "", alt = name, saveId = "") => saveId
+  ? `<div class="tile saveable ${cls}"><div class="tile-img"><img src="${esc(img)}" alt="${esc(alt)}" loading="lazy"></div><b><a class="tile-a" href="${esc(href)}">${esc(name)}</a></b><span>${esc(sub)}</span>${heartBtn(saveId, name)}</div>`
+  : `<a class="tile ${cls}" href="${esc(href)}"><div class="tile-img"><img src="${esc(img)}" alt="${esc(alt)}" loading="lazy"></div><b>${esc(name)}</b><span>${esc(sub)}</span></a>`;
 export const wall = (tiles: string, empty = "Nothing here yet.") =>
   `<div class="wall"><div class="wall-in">${tiles || `<div class="tile none"><span>${esc(empty)}</span></div>`}</div></div>`;
 
