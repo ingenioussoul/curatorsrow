@@ -793,7 +793,7 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
   if (onCurators) return void res.send(page("Curators — Curators Row", `
     <header style="padding:14px 0 12px"><small><a href="/admin">Admin</a> · Curators</small></header>
     <div class="msg"><h1>Curators</h1><p class="sub">${curSub}</p>
-      <form id="inv" class="inline"><input name="name" placeholder="Name" required><input type="email" name="email" placeholder="Email" required><input type="tel" name="phone" placeholder="Mobile (to text)"><button>Send invite</button><button type="button" id="textInv" class="ghost">Text invite</button></form>
+      <form id="inv" class="stack"><input name="name" placeholder="Name" required><input type="tel" name="phone" placeholder="Mobile"><input type="email" name="email" placeholder="Email (how they sign in)" required><div class="pair"><button>Text invite</button><button type="button" id="sendInv" class="ghost">Send invite</button></div></form>
       <p id="out"></p></div>
     <div class="curs" id="curs">${list || `<div class="cur"><small>No curators yet.</small></div>`}</div>
     <script>
@@ -805,15 +805,18 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
       out.textContent = ok ? 'Invite sent to ' + j.invited : (j.error || 'Failed');
       return ok;
     }
-    document.getElementById('inv').addEventListener('submit', async (e) => {
-      e.preventDefault(); const f = new FormData(e.target);
+    // Send invite: email the sign-in link.
+    document.getElementById('sendInv').addEventListener('click', async () => {
+      const form = document.getElementById('inv');
+      if (!form.reportValidity()) return;
+      const f = new FormData(form);
       if (await invite(f.get('name'), f.get('email'))) setTimeout(() => location.reload(), 900);
     });
     // Text invite: make the link, then open Messages with the note written and the number filled in.
     // It sends from your own phone; the link works for 7 days.
-    document.getElementById('textInv').addEventListener('click', async () => {
-      const form = document.getElementById('inv');
-      if (!form.reportValidity()) return;
+    // It's the form's main button, so Enter texts too.
+    document.getElementById('inv').addEventListener('submit', async (e) => {
+      e.preventDefault(); const form = e.target;
       const f = new FormData(form);
       const name = String(f.get('name')).trim(), phone = String(f.get('phone')).replace(/[^0-9+]/g, '');
       if (!phone) { out.textContent = 'Add a mobile number to text the invite.'; form.phone.focus(); return; }
