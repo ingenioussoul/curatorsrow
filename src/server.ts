@@ -15,7 +15,7 @@ import { SAMPLE_DOMAIN, addSample, removeSample, sampleStatus } from "./sample.j
 import { IMG_FILE, IMG_PATH, deletePhoto, getPhoto, saveCutout, savePhoto, storageCheck, storageConfig, storageReady, thumbOf } from "./storage.js";
 import { CLIENT_JS, ICON, esc, heartBtn, markFollowing, money, page, shareBtn, tile, wall } from "./views.js";
 import { button, emailShell, p as para } from "./emailTemplate.js";
-import { privacyPage, refundsPage, termsPage } from "./policies.js";
+import { finePrintPage } from "./policies.js";
 import { standardPage } from "./standard.js";
 import { payoutStatus, paymentsRouter, stripeWebhook } from "./payments.js";
 import { FEE_PERCENT, stripeReady, stripeTestMode, webhookReady } from "./stripe.js";
@@ -529,7 +529,7 @@ app.get("/p/:id", async (req, res) => {
   const icons = `${heartBtn(p.id, p.title, ic)}${shareBtn("Share this piece", ic)}<a class="sheet" href="/p/${esc(p.id)}/sheet" target="_blank" rel="noopener">Tear sheet</a>`;
   const buy = !canBuy || sold ? `<div class="buy-row icons-only">${icons}</div><p class="note" id="shareNote" aria-live="polite"></p>` : held
     ? `<p class="held">Someone is checking out with this piece right now. If they don't finish, it will be available again shortly.</p><div class="buy-row icons-only">${icons}</div><p class="note" id="shareNote" aria-live="polite"></p>`
-    : `<div class="buy"><div class="buy-row"><button id="buyBtn" type="button">Buy now</button>${icons}</div><p class="note" id="shareNote" aria-live="polite"></p><p id="buyOut"></p><p class="fine">Ships from the curator. Read the <a href="/refunds">refund policy</a>.</p></div>`;
+    : `<div class="buy"><div class="buy-row"><button id="buyBtn" type="button">Buy now</button>${icons}</div><p class="note" id="shareNote" aria-live="polite"></p><p id="buyOut"></p><p class="fine">Ships from the curator. Read the <a href="/fine-print#refunds">refund policy</a>.</p></div>`;
   const ask = sold
     ? `<div class="ask"><h2>This piece has sold</h2><p>Follow <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a> to hear when ${esc(p.curatorName)} adds new pieces.</p></div>`
     : `<div class="ask"><h2>Ask about this piece</h2>
@@ -705,9 +705,8 @@ app.get("/healthz", async (_req, res) => {
 
 // --- Policy pages (linked in the footer) ---
 app.get("/standard", (_req, res) => void res.send(page("The standard — Curators Row", standardPage())));
-app.get("/terms", (_req, res) => void res.send(page("Terms — Curators Row", termsPage())));
-app.get("/privacy", (_req, res) => void res.send(page("Privacy — Curators Row", privacyPage())));
-app.get("/refunds", (_req, res) => void res.send(page("Refund policy — Curators Row", refundsPage())));
+app.get("/fine-print", (_req, res) => void res.send(page("The fine print — Curators Row", finePrintPage())));
+for (const id of ["terms", "privacy", "refunds"]) app.get(`/${id}`, (_req, res) => res.redirect(301, `/fine-print#${id}`));
 
 // --- Sign-in + admin pages (HTML) ---
 const safeNext = (n: unknown) => (typeof n === "string" && /^\/[^/\\]/.test(n) ? n : "/me");
