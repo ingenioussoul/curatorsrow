@@ -52,7 +52,7 @@ body{overflow-x:clip}
 .tile-img{aspect-ratio:3/4;min-height:0;padding:0;display:block;margin-bottom:18px}.tile img{width:100%;height:100%;object-fit:contain;display:block}
 .tile b,.tile span{font-family:var(--sans)}.tile b{font-size:17px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;line-height:1.25;margin-top:auto}
 .tile span{font-size:15px;color:var(--muted);margin-top:2px}.tile.sold img{opacity:.45}.tile.none{min-height:200px;justify-content:flex-end}
-header.bare{border-bottom:0}.wall-head{text-align:center;font:700 15px var(--sans);letter-spacing:.08em;text-transform:uppercase;margin:0;padding:48px 0 18px;color:var(--ink)}
+header.bare{border-bottom:0}.wall-head{font:700 15px var(--sans);letter-spacing:.08em;text-transform:uppercase;margin:0;padding:40px 0;color:var(--ink)}
 .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);margin:22px calc(50% - 50vw) 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .split .figure{border-right:1px solid var(--line);display:flex;align-items:center;justify-content:center;padding:5vw;min-height:min(80vh,780px)}
 .split .figure img{max-width:100%;max-height:68vh;display:block;object-fit:contain}
