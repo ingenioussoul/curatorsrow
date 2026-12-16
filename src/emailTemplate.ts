@@ -33,6 +33,6 @@ export function emailShell(o: { preview: string; heading: string; sub?: string; 
   <tr><td style="padding:0 0 ${o.sub ? "4px" : "18px"};font-size:22px;line-height:1.25;color:${INK}">${esc(o.heading)}</td></tr>
   ${o.sub ? `<tr><td style="padding:0 0 20px;font-size:17px;font-style:italic;color:${MUTED}">${esc(o.sub)}</td></tr>` : ""}
   <tr><td style="font-size:17px;line-height:1.6;color:${INK}">${o.body}</td></tr>
-  <tr><td style="padding:26px 0 0;border-top:1px solid ${LINE};font-size:15px;line-height:1.6;color:${MUTED}">${o.footer ?? `Curators Row · Considered furnishings and objects`}</td></tr>
+  <tr><td style="padding:26px 0 0;border-top:1px solid ${LINE};font-size:15px;line-height:1.6;color:${MUTED}">${o.footer ?? `Curators Row · Considered homes, furnishings and lighting`}</td></tr>
  </table></td></tr></table></body></html>`;
 }
