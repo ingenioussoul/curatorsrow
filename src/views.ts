@@ -73,7 +73,7 @@ header.bare{border-bottom:0}.wall-head{font:700 15px var(--sans);letter-spacing:
 .me-about{margin:14px 0 12px}.photo-pick{cursor:pointer;font-size:15px;color:var(--olive-d);text-decoration:underline;text-underline-offset:3px;text-decoration-color:#b3af95}.photo-pick:focus-within{outline:2px solid var(--olive);outline-offset:2px}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .foot{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap:wrap;padding:26px 0 40px;border-top:1px solid var(--line);color:var(--muted);font-size:15px}
-.foot nav a{margin:0 0 0 20px}
+.foot nav a{margin:0 0 0 20px;letter-spacing:0}
 @media(pointer:coarse){input,button{min-height:40px}input,textarea{font-size:17px}button{font-size:15px}button.dots,.menu-panel a{width:40px;height:40px;min-height:0}.menu-panel a span{right:50px}summary{min-height:44px;display:flex;align-items:center}}
 @media(max-width:600px){.shell{padding:0 18px}.top{padding-top:20px}header{padding:20px 0 16px}header h1.line{font-size:22px}h1{font-size:22px}
 .follow-wrap,form.follow{width:100%}form.follow input{width:auto}.prow .acts{flex-basis:100%;justify-content:flex-start;margin-left:78px}
