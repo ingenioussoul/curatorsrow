@@ -974,7 +974,7 @@ app.get("/", async (_req, res) => {
     const cover = ps.find((p) => p.status === "available") ?? ps[0];
     cards.push(tile(`/c/${c.slug}`, thumbOf(cover.imageUrl), c.title, `by ${c.curator} · ${ps.length} piece${ps.length === 1 ? "" : "s"}`, "", ""));
   }
-  res.send(page("Curators Row", `<header class="intro bare"><h1 class="sr">Collected channels</h1><p>Considered homes, furnishings and lighting, pieces chosen one at a time.</p></header>
+  res.send(page("Curators Row", `<header class="intro bare"><h1 class="sr">Collected channels</h1><p>Considered homes, furnishings and lighting.</p></header>
     ${wall(cards.join(""))}`));
 });
 
