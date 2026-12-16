@@ -13,7 +13,7 @@ import { setupDatabase } from "./setup.js";
 import { runDigest, startDigestScheduler } from "./digest.js";
 import { SAMPLE_DOMAIN, addSample, removeSample, sampleStatus } from "./sample.js";
 import { IMG_FILE, IMG_PATH, deletePhoto, getPhoto, saveCutout, savePhoto, storageCheck, storageConfig, storageReady, thumbOf } from "./storage.js";
-import { CLIENT_JS, esc, money, page, tile, wall } from "./views.js";
+import { CLIENT_JS, ICON, esc, heartBtn, markFollowing, money, page, shareBtn, tile, wall } from "./views.js";
 import { button, emailShell, p as para } from "./emailTemplate.js";
 import { privacyPage, refundsPage, termsPage } from "./policies.js";
 import { payoutStatus, paymentsRouter, stripeWebhook } from "./payments.js";
@@ -131,11 +131,19 @@ app.get("/c/:slug", async (req, res) => {
   if (!ch) return void res.status(404).send(page("Not found", `<div class="msg">No such channel.</div>`));
   const [curator] = await db.select({ name: user.name, image: user.image, bio: user.bio }).from(user).where(eq(user.id, ch.curatorId));
   const items = await db.select().from(pieces).where(eq(pieces.channelId, ch.id)).orderBy(desc(pieces.createdAt));
-  const cards = items.map((p) => tile(`/p/${p.id}`, thumbOf(p.imageUrl), p.title, p.status === "sold" ? "Sold" : money(p.priceCents), p.status)).join("");
+  const cards = items.map((p) => tile(`/p/${p.id}`, thumbOf(p.imageUrl), p.title, p.status === "sold" ? "Sold" : money(p.priceCents), p.status, p.title, p.id)).join("");
   res.send(page(`${ch.title} — Curators Row`, `
     <header class="bare"><div class="ch-intro"><h1 class="line"><span>${esc(ch.title)}</span> <span class="soft">by ${esc(curator?.name ?? "")}</span>${ch.description ? ` <span class="soft">/ ${esc(ch.description)}</span>` : ""}</h1>
     ${curator?.bio || curator?.image ? `<div class="about">${avatar(curator.name, curator.image)}${curator.bio ? `<p>${esc(curator.bio)}</p>` : ""}</div>` : ""}</div>
-    <div class="follow-wrap"><form class="follow" method="post" action="/follow"><input type="hidden" name="channelId" value="${esc(ch.id)}"><input type="email" name="email" placeholder="your email" aria-label="Your email" required><button>Follow</button></form><small>New pieces by email, at most once a day.</small></div></header>
+    <div class="ch-acts"><div class="row">
+      <span class="bw"><span class="lbl" aria-hidden="true">Follow</span><button type="button" class="ib" data-pop data-follow-ch="${esc(ch.id)}" aria-controls="followPop" aria-expanded="false" aria-label="Follow">${ICON.bell}</button></span>
+      <span class="bw"><span class="lbl" aria-hidden="true">Share</span>${shareBtn("Share this channel")}</span></div>
+      <div class="pop" id="followPop" hidden>
+        <label class="when-off" for="followEmail">New pieces by email, at most once a day.</label>
+        <form class="follow" method="post" action="/follow"><input type="hidden" name="channelId" value="${esc(ch.id)}"><input id="followEmail" type="email" name="email" placeholder="your email" required><button>Follow</button></form>
+        <p class="when-on">You're following ${esc(ch.title)}. Every email has an unsubscribe link.</p>
+      </div>
+      <small class="note" id="shareNote" aria-live="polite"></small></div></header>
     ${wall(cards)}`));
 });
 
@@ -147,7 +155,7 @@ app.post("/follow", async (req, res) => {
   if (!ch) return void res.status(404).send(page("Not found", `<div class="msg">No such channel.</div>`));
   await db.insert(followers).values({ id: randomUUID(), email, channelId: ch.id, token: randomBytes(24).toString("hex") }).onConflictDoNothing();
   const [row] = await db.select().from(followers).where(and(eq(followers.email, email), eq(followers.channelId, ch.id)));
-  if (row.confirmedAt) return void res.send(page("Following", `<div class="msg">You already follow this channel.</div>`));
+  if (row.confirmedAt) return void res.send(page("Following", `<div class="msg">You already follow this channel.</div>${markFollowing(ch.id)}`));
   if (tooManyFollows(req.ip ?? "unknown")) return void res.status(429).send(page("Try later", `<div class="msg">Too many follow requests. Please try again later.</div>`));
   const link = `${BASE_URL}/follow/confirm?token=${row.token}`;
   await sendMail(email, `Confirm: follow ${ch.title}`, emailShell({
@@ -162,17 +170,19 @@ app.post("/follow", async (req, res) => {
 // GET shows a button; POST confirms. Mail scanners open links, so a GET must not follow anyone.
 app.get("/follow/confirm", async (req, res) => {
   const token = String(req.query.token ?? "");
-  const [row] = await db.select({ title: channels.title, confirmedAt: followers.confirmedAt }).from(followers)
+  const [row] = await db.select({ title: channels.title, channelId: channels.id, confirmedAt: followers.confirmedAt }).from(followers)
     .innerJoin(channels, eq(channels.id, followers.channelId)).where(eq(followers.token, token));
   if (!row) return void res.send(page("Following", `<div class="msg">That link isn't valid.</div>`));
-  if (row.confirmedAt) return void res.send(page("Following", `<div class="msg">You're following ${esc(row.title)}.</div>`));
+  if (row.confirmedAt) return void res.send(page("Following", `<div class="msg">You're following ${esc(row.title)}.</div>${markFollowing(row.channelId)}`));
   res.send(page("Confirm follow", `<div class="msg"><h1>Follow ${esc(row.title)}?</h1><p>A short email when new pieces arrive, at most once a day.</p>
     <form method="post" action="/follow/confirm?token=${esc(token)}" style="margin-top:12px"><button>Yes, follow</button></form></div>`));
 });
 app.post("/follow/confirm", async (req, res) => {
   const token = String(req.query.token ?? "");
   const [row] = await db.update(followers).set({ confirmedAt: new Date() }).where(eq(followers.token, token)).returning();
-  res.send(page("Following", `<div class="msg">${row ? "You're following. We'll email you when new pieces arrive." : "That link isn't valid."}</div>`));
+  res.send(page("Following", row
+    ? `<div class="msg">You're following. We'll email you when new pieces arrive.</div>${markFollowing(row.channelId)}`
+    : `<div class="msg">That link isn't valid.</div>`));
 });
 
 
@@ -500,7 +510,7 @@ app.get("/p/:id", async (req, res) => {
   if (!p) return void res.status(404).send(page("Not found", `<div class="msg">No such piece.</div>`));
   const others = await db.select().from(pieces).where(eq(pieces.channelId, p.channelId)).orderBy(desc(pieces.createdAt));
   const more = others.filter((o) => o.id !== p.id).slice(0, 4).map((o) =>
-    tile(`/p/${o.id}`, thumbOf(o.imageUrl), o.title, o.status === "sold" ? "Sold" : money(o.priceCents), o.status)).join("");
+    tile(`/p/${o.id}`, thumbOf(o.imageUrl), o.title, o.status === "sold" ? "Sold" : money(o.priceCents), o.status, o.title, o.id)).join("");
   const canBuy = stripeReady && p.status === "available" && !!p.payReady && (p.priceCents ?? 0) >= 50 && !p.curatorEmail.endsWith("@" + SAMPLE_DOMAIN);
   const held = !!p.reservedUntil && new Date(p.reservedUntil) > new Date();
   const sold = p.status === "sold";
@@ -510,9 +520,10 @@ app.get("/p/:id", async (req, res) => {
     ["Curator", esc(p.curatorName)],
     ["Channel", `<a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a>`],
   ].filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
-  const buy = !canBuy || sold ? "" : held
-    ? `<p class="held">Someone is checking out with this piece right now. If they don't finish, it will be available again shortly.</p>`
-    : `<div class="buy"><button id="buyBtn" type="button">Buy now</button><p id="buyOut"></p><p class="fine">Ships from the curator. Read the <a href="/refunds">refund policy</a>.</p></div>`;
+  const icons = `${heartBtn(p.id, p.title, "soft")}${shareBtn("Share this piece", "soft")}`;
+  const buy = !canBuy || sold ? `<div class="buy-row icons-only">${icons}</div><p class="note" id="shareNote" aria-live="polite"></p>` : held
+    ? `<p class="held">Someone is checking out with this piece right now. If they don't finish, it will be available again shortly.</p><div class="buy-row icons-only">${icons}</div><p class="note" id="shareNote" aria-live="polite"></p>`
+    : `<div class="buy"><div class="buy-row"><button id="buyBtn" type="button">Buy now</button>${icons}</div><p class="note" id="shareNote" aria-live="polite"></p><p id="buyOut"></p><p class="fine">Ships from the curator. Read the <a href="/refunds">refund policy</a>.</p></div>`;
   const ask = sold
     ? `<div class="ask"><h2>This piece has sold</h2><p>Follow <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a> to hear when ${esc(p.curatorName)} adds new pieces.</p></div>`
     : `<div class="ask"><h2>Ask about this piece</h2>
@@ -914,6 +925,38 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
       tout.textContent = 'Sending…'; const { ok, j } = await call('POST', '/api/admin/digest');
       tout.textContent = ok ? 'Digest: ' + j.pieces + ' new piece(s) in ' + j.channels + ' channel(s), ' + j.emails + ' email(s) sent' + (j.failed ? ', ' + j.failed + ' failed' : '') + '.' : (j.error || 'Failed');
     });
+    </script>`));
+});
+
+// --- Saved pieces: the hearts live in this browser; the server only fills in current titles, prices and photos. ---
+app.get("/api/pieces/brief", async (req, res) => {
+  const ids = String(req.query.ids ?? "").split(",").filter((x) => /^[0-9a-f-]{36}$/.test(x)).slice(0, 200);
+  if (!ids.length) return void res.json([]);
+  const rows = await db.select({ id: pieces.id, title: pieces.title, priceCents: pieces.priceCents, status: pieces.status, imageUrl: pieces.imageUrl })
+    .from(pieces).where(inArray(pieces.id, ids));
+  res.json(rows.map((r) => ({ ...r, imageUrl: thumbOf(r.imageUrl) })));
+});
+app.get("/saved", (_req, res) => {
+  res.send(page("Saved pieces — Curators Row", `<header class="bare"><div class="ch-intro"><h1 class="line">Saved pieces <span class="soft">on this device</span></h1></div></header>
+    <div class="wall"><div class="wall-in" id="savedWall"></div></div>
+    <script>
+    (async () => {
+      const wallEl = document.getElementById('savedWall');
+      const empty = () => { wallEl.innerHTML = '<div class="tile none"><span>Nothing saved yet. Tap the heart on any piece to keep it here.</span></div>'; };
+      let ids = []; try { ids = JSON.parse(localStorage.getItem('cr-saved') || '[]'); } catch {}
+      if (!ids.length) return empty();
+      const rows = await fetch('/api/pieces/brief?ids=' + ids.join(',')).then((r) => r.json()).catch(() => []);
+      const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
+      const kept = ids.filter((id) => byId[id]);
+      localStorage.setItem('cr-saved', JSON.stringify(kept)); // pieces a curator removed drop out
+      if (!kept.length) return empty();
+      const e = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+      const money = (c) => c == null ? '' : '$' + (c / 100).toLocaleString('en-US');
+      wallEl.innerHTML = kept.map((id) => { const r = byId[id];
+        return '<div class="tile saveable ' + e(r.status) + '"><div class="tile-img"><img src="' + e(r.imageUrl) + '" alt="' + e(r.title) + '" loading="lazy"></div><b><a class="tile-a" href="/p/' + e(r.id) + '">' + e(r.title) + '</a></b><span>' + (r.status === 'sold' ? 'Sold' : e(money(r.priceCents))) + '</span>'
+          + '<button type="button" class="ib heart" data-save="' + e(r.id) + '" data-drop aria-pressed="true" aria-label="Remove ' + e(r.title) + '">${ICON.heart}</button></div>'; }).join('');
+      window.dispatchEvent(new Event('storage'));
+    })();
     </script>`));
 });
 
