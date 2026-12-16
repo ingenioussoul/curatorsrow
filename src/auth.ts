@@ -9,6 +9,10 @@ import { button, emailShell, p } from "./emailTemplate.js";
 import { esc } from "./views.js";
 import { BASE_URL } from "./config.js";
 
+// When the admin texts an invite instead of emailing it, the invite route
+// registers the email here and gets the link back; no email is sent.
+export const linkCatchers = new Map<string, (url: string) => void>();
+
 // Invite-only: no public sign-up. A curator row is created by an invite,
 // and the magic link in the invite email is their way in. Sessions last
 // ~6 months so nobody is asked to sign in again.
@@ -28,6 +32,8 @@ export const auth = betterAuth({
         // Send people to our own page first; see /signin/open.
         const v = new URL(verifyUrl);
         const url = `${BASE_URL}/signin/open?token=${encodeURIComponent(v.searchParams.get("token") ?? "")}&next=${encodeURIComponent(v.searchParams.get("callbackURL") ?? "/me")}`;
+        const catcher = linkCatchers.get(email);
+        if (catcher) return catcher(url);
         await sendMail(
           email,
           "Your Curators Row link",

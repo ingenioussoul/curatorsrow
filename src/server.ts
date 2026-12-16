@@ -5,7 +5,7 @@ import { toNodeHandler, fromNodeHeaders } from "better-auth/node";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import QRCode from "qrcode";
-import { auth } from "./auth.js";
+import { auth, linkCatchers } from "./auth.js";
 import { db } from "./db/index.js";
 import { channels, followers, orders, payoutAccounts, pieces, session, user } from "./db/schema.js";
 import { mailDiagnostics, sendMail } from "./mail.js";
@@ -61,11 +61,18 @@ const tooManyFollows = limiter(10); // follow confirmations sent
 
 // --- Invites (admin only) ---
 app.post("/api/invites", needAdmin, async (req, res) => {
-  const body = z.object({ email: z.email(), name: z.string().min(1) }).parse(req.body);
+  const body = z.object({ email: z.email(), name: z.string().min(1), via: z.enum(["email", "text"]).optional() }).parse(req.body);
   const email = body.email.toLowerCase();
   await db.insert(user).values({ id: randomUUID(), name: body.name, email, emailVerified: false }).onConflictDoNothing();
-  await auth.api.signInMagicLink({ body: { email, callbackURL: "/me" }, headers: fromNodeHeaders(req.headers) });
-  res.json({ invited: email });
+  // "text": keep the link and hand it back, so the admin texts it from their own phone.
+  let link: string | undefined;
+  if (body.via === "text") linkCatchers.set(email, (url) => { link = url; });
+  try {
+    await auth.api.signInMagicLink({ body: { email, callbackURL: "/me" }, headers: fromNodeHeaders(req.headers) });
+  } finally {
+    linkCatchers.delete(email);
+  }
+  res.json({ invited: email, link });
 });
 
 // --- Curator: channels and pieces ---
@@ -786,7 +793,7 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
   if (onCurators) return void res.send(page("Curators — Curators Row", `
     <header style="padding:14px 0 12px"><small><a href="/admin">Admin</a> · Curators</small></header>
     <div class="msg"><h1>Curators</h1><p class="sub">${curSub}</p>
-      <form id="inv" class="inline"><input name="name" placeholder="Name" required><input type="email" name="email" placeholder="Email" required><button>Send invite</button></form>
+      <form id="inv" class="inline"><input name="name" placeholder="Name" required><input type="email" name="email" placeholder="Email" required><input type="tel" name="phone" placeholder="Mobile (to text)"><button>Send invite</button><button type="button" id="textInv" class="ghost">Text invite</button></form>
       <p id="out"></p></div>
     <div class="curs" id="curs">${list || `<div class="cur"><small>No curators yet.</small></div>`}</div>
     <script>
@@ -801,6 +808,23 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
     document.getElementById('inv').addEventListener('submit', async (e) => {
       e.preventDefault(); const f = new FormData(e.target);
       if (await invite(f.get('name'), f.get('email'))) setTimeout(() => location.reload(), 900);
+    });
+    // Text invite: make the link, then open Messages with the note written and the number filled in.
+    // It sends from your own phone; the link works for 7 days.
+    document.getElementById('textInv').addEventListener('click', async () => {
+      const form = document.getElementById('inv');
+      if (!form.reportValidity()) return;
+      const f = new FormData(form);
+      const name = String(f.get('name')).trim(), phone = String(f.get('phone')).replace(/[^0-9+]/g, '');
+      if (!phone) { out.textContent = 'Add a mobile number to text the invite.'; form.phone.focus(); return; }
+      out.textContent = 'Making the link…';
+      const { ok, j } = await call('POST', '/api/invites', { name, email: f.get('email'), via: 'text' });
+      if (!ok || !j.link) { out.textContent = j.error || 'Failed'; return; }
+      const first = name.split(/\\s+/)[0];
+      const note = 'Hi ' + first + ", it's Christopher. I'd love to have you curating on Curators Row. Here's your invite. Tap it on your phone and you're in, no password: " + j.link + ' (It works for 7 days.)';
+      const sep = /iPhone|iPad|Macintosh/.test(navigator.userAgent) ? '&' : '?';
+      location.href = 'sms:' + phone + sep + 'body=' + encodeURIComponent(note);
+      out.textContent = 'Messages should open with the invite ready. Send it from there.';
     });
     document.querySelectorAll('.resend').forEach((b) => b.addEventListener('click', () => invite(b.dataset.name, b.dataset.email)));
     </script>`));
