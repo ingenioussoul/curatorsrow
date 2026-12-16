@@ -520,7 +520,9 @@ app.get("/p/:id", async (req, res) => {
     ["Curator", esc(p.curatorName)],
     ["Channel", `<a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a>`],
   ].filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
-  const icons = `${heartBtn(p.id, p.title, "soft")}${shareBtn("Share this piece", "soft")}`;
+  // Soft squares only beside Buy now, to match the button; bare when they stand alone (sold, held, not for sale).
+  const withBuy = canBuy && !sold && !held, ic = withBuy ? "soft" : "";
+  const icons = `${heartBtn(p.id, p.title, ic)}${shareBtn("Share this piece", ic)}<a class="sheet" href="/p/${esc(p.id)}/sheet" target="_blank" rel="noopener">Tear sheet</a>`;
   const buy = !canBuy || sold ? `<div class="buy-row icons-only">${icons}</div><p class="note" id="shareNote" aria-live="polite"></p>` : held
     ? `<p class="held">Someone is checking out with this piece right now. If they don't finish, it will be available again shortly.</p><div class="buy-row icons-only">${icons}</div><p class="note" id="shareNote" aria-live="polite"></p>`
     : `<div class="buy"><div class="buy-row"><button id="buyBtn" type="button">Buy now</button>${icons}</div><p class="note" id="shareNote" aria-live="polite"></p><p id="buyOut"></p><p class="fine">Ships from the curator. Read the <a href="/refunds">refund policy</a>.</p></div>`;
@@ -542,7 +544,6 @@ app.get("/p/:id", async (req, res) => {
         <dl class="specs">${specs}</dl>
         ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ""}
         ${buy}
-        <p class="fine sheet-link"><a href="/p/${esc(p.id)}/sheet" target="_blank" rel="noopener">Tear sheet</a></p>
         ${ask}
       </div>
     </div>
