@@ -5,11 +5,10 @@ export const POLICY_UPDATED = "December 15, 2026";
 const SUPPORT = process.env.SUPPORT_EMAIL ?? "hello@ingenioussoul.com";
 const mail = `<a href="mailto:${esc(SUPPORT)}">${esc(SUPPORT)}</a>`;
 
-const doc = (title: string, intro: string, body: string) => `
-  <header><div><h1>${title}</h1><p>${intro}</p></div></header>
-  <div class="prose">${body}<p class="fine">Last updated ${POLICY_UPDATED}. Questions: ${mail}.</p></div>`;
+type Part = { id: string; title: string; intro: string; body: string };
+const doc = (id: string, title: string, intro: string, body: string): Part => ({ id, title, intro, body });
 
-export const refundsPage = () => doc("Refund policy",
+const refunds = doc("refunds", "Refunds",
   "What happens if something goes wrong with a piece you bought.",
   `<h2>The short version</h2>
   <p>If a piece arrives damaged, isn't what the curator described, or never arrives, you get your money back in full, including shipping. We refund you first and sort it out with the curator afterwards.</p>
@@ -33,7 +32,7 @@ export const refundsPage = () => doc("Refund policy",
   <h2>Shipping</h2>
   <p>Curators ship their own pieces and set their own shipping price, which you see before you pay. Large pieces can take longer to arrive than small ones, so check the curator's note on the piece page, or ask them.</p>`);
 
-export const privacyPage = () => doc("Privacy",
+const privacy = doc("privacy", "Privacy",
   "What we collect, why, and who else sees it.",
   `<h2>The short version</h2>
   <p>We collect what we need to run the marketplace and nothing more. We don't sell your information, and we don't run advertising or tracking scripts.</p>
@@ -65,7 +64,7 @@ export const privacyPage = () => doc("Privacy",
   <h2>Your choices</h2>
   <p>You can unsubscribe from any channel with the link in its emails. To see, correct or delete the information we hold about you, email ${mail}. We'll act on it unless we must keep something for legal or accounting reasons.</p>`);
 
-export const termsPage = () => doc("Terms",
+const terms = doc("terms", "Terms",
   "The rules for using Curators Row, as a visitor, a buyer or a curator.",
   `<h2>What Curators Row is</h2>
   <p>Curators Row is an invite-only marketplace for home furnishings and lighting, operated by Ingenious Soul. Curators, who are independent sellers and not employees or agents of ours, list pieces in channels. We provide the site, the checkout and the emails.</p>
@@ -79,7 +78,7 @@ export const termsPage = () => doc("Terms",
   <h2>For buyers</h2>
   <ul>
     <li>When you buy, you are buying from the curator, and we process the payment on their behalf. Prices and shipping are shown before you pay.</li>
-    <li>Pieces are one of a kind. A piece is held for you while you check out, and the sale is final once payment succeeds, subject to our <a href="/refunds">refund policy</a>.</li>
+    <li>Pieces are one of a kind. A piece is held for you while you check out, and the sale is final once payment succeeds, subject to our <a href="#refunds">refund policy</a>.</li>
     <li>Your payment is handled by Stripe and is subject to Stripe's terms.</li>
   </ul>
 
@@ -100,3 +99,11 @@ export const termsPage = () => doc("Terms",
 
   <h2>Changes and law</h2>
   <p>We may update these terms, and we'll post the new version here with its date. Continuing to use Curators Row means you accept it. These terms are governed by the laws of the State of Texas.</p>`);
+
+// Terms, privacy and refunds on one page. The old addresses redirect to their section.
+export const finePrintPage = () => `
+  <header><div><h1>The fine print</h1><p>Terms, privacy and refunds, in plain language.</p></div></header>
+  <nav class="fp-nav">${[terms, privacy, refunds].map((x) => `<a href="#${x.id}">${x.title}</a>`).join("")}</nav>
+  <div class="prose">${[terms, privacy, refunds].map((x) => `
+    <section class="fp" id="${x.id}"><h2>${x.title}</h2><p class="fp-intro">${x.intro}</p>${x.body.replace(/<(\/?)h2>/g, "<$1h3>")}</section>`).join("")}
+  <p class="fine">Last updated ${POLICY_UPDATED}. Questions: ${mail}.</p></div>`;
