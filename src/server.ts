@@ -16,6 +16,7 @@ import { IMG_FILE, IMG_PATH, deletePhoto, getPhoto, saveCutout, savePhoto, stora
 import { CLIENT_JS, ICON, esc, heartBtn, markFollowing, money, page, shareBtn, tile, wall } from "./views.js";
 import { button, emailShell, p as para } from "./emailTemplate.js";
 import { privacyPage, refundsPage, termsPage } from "./policies.js";
+import { standardPage } from "./standard.js";
 import { payoutStatus, paymentsRouter, stripeWebhook } from "./payments.js";
 import { FEE_PERCENT, stripeReady, stripeTestMode, webhookReady } from "./stripe.js";
 
@@ -703,6 +704,7 @@ app.get("/healthz", async (_req, res) => {
 });
 
 // --- Policy pages (linked in the footer) ---
+app.get("/standard", (_req, res) => void res.send(page("The standard — Curators Row", standardPage())));
 app.get("/terms", (_req, res) => void res.send(page("Terms — Curators Row", termsPage())));
 app.get("/privacy", (_req, res) => void res.send(page("Privacy — Curators Row", privacyPage())));
 app.get("/refunds", (_req, res) => void res.send(page("Refund policy — Curators Row", refundsPage())));
