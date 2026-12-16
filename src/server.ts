@@ -847,7 +847,7 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
   res.send(page("Admin — Curators Row", `
     <header style="padding:14px 0 12px"><small>Admin · signed in as ${esc(u.email)}</small></header>
     <div class="msg" id="sales-sec"><h1>Sales</h1><p class="sub">${salesSub}</p><p style="font-size:15px">Every order across curators. Refund all or part; it always goes back to the buyer.</p><div id="sales"></div></div>
-    <div class="msg" style="border-top:1px solid var(--line)"><h1>Curators</h1><p class="sub">${curSub}</p><p><a href="/admin/curators">See all curators and invite →</a></p></div>
+    <div class="msg" style="border-top:1px solid var(--line)"><h1><a href="/admin/curators">Curators</a></h1><p class="sub">${curSub}</p></div>
     <details class="tools" id="tools"><summary>Testing tools${stripeTestMode ? " · sandbox only" : ""}</summary>
       <div class="acts left"><button id="digest" class="ghost">Send follower digest now</button><button id="sampleAdd" class="ghost">Add sample data</button><button id="sampleDel" class="ghost">Remove sample data</button><button id="ordDel" class="ghost" hidden>Clear test orders</button></div>
       <p id="tout"></p><small id="sampleInfo"></small></details>
