@@ -29,7 +29,7 @@ form.stack{display:flex;flex-direction:column;gap:10px;max-width:440px}
 .mini img,.mini i{margin:18px 0 6px}.held{font-style:italic}.thanks{background:var(--mat);padding:14px 18px;border-radius:12px;margin-bottom:18px}.price+small{display:block;margin-top:-2px}
 .mini img{box-sizing:border-box}
 @supports(corner-shape:squircle){button,input,textarea,.menu-panel,.menu-panel a,.mini img,.mini i{corner-shape:squircle;border-radius:calc(var(--r,14px)*1.6)}.mini img,.mini i,.menu-panel{--r:18px}input,textarea{--r:12px}}
-header.intro{padding:10px 0 20px}header.intro p{font-size:15px;font-style:italic;max-width:none;margin:0}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+header.intro{padding:0 0 20px;margin-top:-6px}header.intro p{font-size:15px;font-style:italic;max-width:none;margin:0}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 details.tools{border-top:1px solid var(--line);padding:18px 0 30px}details.tools summary{cursor:pointer;color:var(--muted);font-size:15px}details.tools .acts{margin-top:14px}.msg{padding:30px 0}.sub{margin:-6px 0 12px;color:var(--muted);font-size:15px}.due{font-weight:500;color:#9c3f24}.sec-head{padding-bottom:0}.msg h1{font-size:17px;margin-bottom:10px}
 .chan{border-top:1px solid var(--line);padding:6px 0 12px}
 .chead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:20px 0 8px;flex-wrap:wrap}.chead form{width:100%}.chead h1{font-size:22px}
