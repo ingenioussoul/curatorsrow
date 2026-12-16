@@ -15,9 +15,9 @@ export const standardPage = () => `
   <style>
     .std-why{max-width:60ch;margin:22px 0 4px;font-size:17px;color:var(--ink)}
     .std{list-style:none;margin:22px 0 0;padding:0;max-width:68ch;border-top:1px solid var(--line)}
-    .std li{display:grid;grid-template-columns:48px 1fr;align-items:baseline;padding:22px 0;border-bottom:1px solid var(--line)}
+    .std li{display:grid;grid-template-columns:48px 1fr;align-items:baseline;padding:16px 0;border-bottom:1px solid var(--line)}
     .std span{font-size:15px;color:var(--olive-d);letter-spacing:.12em}
-    .std q{font-size:22px;quotes:none}
+    .std q{font-size:17px;quotes:none}
     .std-end{max-width:68ch;padding:30px 0 56px}.std-end p{margin:0 0 8px;font-size:17px;max-width:none;color:var(--ink)}.std-end p+p{font-style:italic;color:var(--muted)}
   </style>
   <ol class="std">${QUESTIONS.map((q, i) => `<li><span>${NUMERALS[i]}</span><q>${q}</q></li>`).join("")}</ol>
