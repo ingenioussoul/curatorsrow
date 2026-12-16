@@ -292,6 +292,7 @@ app.get("/me", async (req, res) => {
   if (!u) return void res.redirect(signinUrl(req, "/me"));
   res.send(page("Your channels — Curators Row", `
     <header><div><h1>Your channels</h1><p>${esc(u.email)}</p></div></header>
+    <div id="payoutsTop"></div>
     <div class="msg"><h1>About you</h1><p>Shown at the top of every channel you publish.</p>
       <div class="about me-about"><span id="avatarSlot"></span><label class="photo-pick" id="photoPick" hidden><input type="file" accept="image/*" id="photoInput" class="sr"><span>Change photo</span></label></div>
       <form id="nameForm" class="stack"><input id="nameInput" required maxlength="80" placeholder="Your name">
@@ -428,7 +429,9 @@ app.get("/me", async (req, res) => {
     }
 
     function renderPayouts(me) {
+      // Until payouts are ready, the setup step sits at the top: pieces can't be bought before it's done.
       const box = document.getElementById('payouts'); box.replaceChildren();
+      const top = document.getElementById('payoutsTop'); top.replaceChildren();
       const pay = me.payouts || {};
       if (!pay.enabled) return;
       const keep = 100 - me.feePercent;
@@ -436,7 +439,7 @@ app.get("/me", async (req, res) => {
         box.append(h('div', { class: 'msg', style: 'padding-top:0' }, h('small', {}, 'Payouts connected. Buyers can check out your pieces and you keep ' + keep + '% of each sale. Shipping is yours to send.')));
         return;
       }
-      box.append(h('div', { class: 'msg', style: 'border-top:1px solid var(--line)' },
+      top.append(h('div', { class: 'msg', style: 'border-bottom:1px solid var(--line)' },
         h('h1', {}, pay.connected ? 'Finish your payout setup' : 'Get paid for your pieces'),
         h('p', {}, 'Connect your bank through Stripe, about five minutes. Buyers can check out your pieces once this is done. You keep ' + keep + '% of each sale and it goes straight to you.'),
         h('form', { action: '/connect/start', method: 'get', style: 'margin-top:12px' }, h('button', {}, pay.connected ? 'Finish setup' : 'Set up payouts'))));
