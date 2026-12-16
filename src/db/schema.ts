@@ -14,6 +14,7 @@ export const channels = pgTable(
     slug: text("slug").notNull(),
     title: text("title").notNull(),
     description: text("description"),
+    kind: text("kind", { enum: ["pieces", "homes"] }).notNull().default("pieces"), // homes: inquire only, hidden until the Homes switch is on
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [uniqueIndex("channels_slug_uq").on(t.slug), index("channels_curator_idx").on(t.curatorId)],
@@ -32,6 +33,14 @@ export const pieces = pgTable(
     notifiedAt: timestamp("notified_at"), // null = not yet included in a follower digest
     shippingCents: integer("shipping_cents").notNull().default(0), // flat shipping the curator sets; 0 = free
     reservedUntil: timestamp("reserved_until"), // held while a buyer is in checkout (one-of-a-kind pieces)
+    // Homes only: where it is, the house in numbers, and the listing agent and broker.
+    area: text("area"),
+    beds: integer("beds"),
+    baths: text("baths"), // "2.5"
+    sqft: integer("sqft"),
+    listedBy: text("listed_by"),
+    listedBroker: text("listed_broker"),
+    listedBrokerUrl: text("listed_broker_url"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [index("pieces_channel_idx").on(t.channelId)],
@@ -90,3 +99,9 @@ export const channelRelations = relations(channels, ({ many }) => ({ pieces: man
 export const pieceRelations = relations(pieces, ({ one }) => ({
   channel: one(channels, { fields: [pieces.channelId], references: [channels.id] }),
 }));
+
+// Site switches the admin flips (e.g. homes = "on").
+export const settings = pgTable("settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+});
