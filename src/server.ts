@@ -1044,9 +1044,17 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
       root.replaceChildren();
       const list = (j.inquiries || []).filter((q) => q.status !== 'declined');
       if (!list.length) { root.append(h('small', {}, 'No inquiries yet. When someone inquires about a piece, it shows up here.')); return; }
+      const isLive = (q) => q.status === 'invited' && q.heldUntil && new Date(q.heldUntil) > new Date();
+      const waiting = (q) => (q.status === 'new' || (q.status === 'invited' && !isLive(q))) && q.pieceStatus !== 'sold';
+      const holder = {}, line = {};
+      for (const q of list) if (isLive(q)) holder[q.pieceId] = q;
+      for (const q of [...list].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))) if (waiting(q)) (line[q.pieceId] = line[q.pieceId] || []).push(q.id);
+      const nth = (n) => n + (n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
       for (const q of list) {
         const act = h('div', { class: 'a' }), msg = h('small', { class: 'iq-msg' });
-        const live = q.status === 'invited' && q.heldUntil && new Date(q.heldUntil) > new Date();
+        const live = isLive(q), held = holder[q.pieceId], queue = line[q.pieceId] || [];
+        const pos = waiting(q) && (held || queue.length > 1) ? queue.indexOf(q.id) + 1 : 0;
+        const place = pos ? h(held ? 'span' : 'p', { class: 'st line' }, pos === 1 ? 'Next in line' : nth(pos) + ' in line') : '';
         const invite = (label, cls) => h('button', { class: cls || '', onclick: async (e) => {
           e.target.disabled = true; msg.textContent = 'Sending…';
           const { ok, j: r } = await call('POST', '/api/admin/inquiries/' + q.id + '/invite');
@@ -1063,8 +1071,9 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
         if (q.status === 'paid') act.append(h('p', { class: 'st paid' }, q.paidCents != null ? 'Paid · ' + money(q.paidCents - q.feeCents) + ' to the curator, ' + money(q.feeCents) + ' to you' : 'Paid'));
         else if (q.pieceStatus === 'sold') act.append(h('p', { class: 'st' }, 'Sold to another buyer'), decline);
         else if (live) act.append(h('p', { class: 'st' }, 'Invited · held until ' + when(q.heldUntil)), copy, decline);
-        else if (q.status === 'invited') act.append(h('p', { class: 'st' }, 'Invitation ended'), invite('Send again', 'ghost'), decline);
-        else act.append(invite('Send invitation'), decline);
+        else if (held) act.append(h('p', { class: 'st wait' }, place, ' · held for ' + held.name + ' until ' + when(held.heldUntil)), decline);
+        else if (q.status === 'invited') act.append(place || h('p', { class: 'st' }, 'Invitation ended'), invite('Send again', 'ghost'), decline);
+        else act.append(place, invite('Send invitation'), decline);
         root.append(h('div', { class: 'iq' },
           h('a', { href: '/p/' + q.pieceId }, h('img', { src: q.imageUrl, alt: '' })),
           h('div', {},
