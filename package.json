@@ -8,7 +8,8 @@
     "start": "tsx src/server.ts",
     "typecheck": "tsc",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "drizzle-kit migrate",
+    "speed": "node scripts/speed-check.cjs"
   },
   "keywords": [],
   "author": "",
