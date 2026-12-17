@@ -87,7 +87,8 @@ header nav{flex-basis:100%}header nav a:first-child{margin-left:0}}
 .ib.soft{width:42px;height:42px;background:rgba(91,101,53,.13)}.ib.soft:hover{background:rgba(91,101,53,.22)}
 .bw{position:relative;display:inline-flex}.bw .lbl{position:absolute;bottom:46px;left:50%;transform:translateX(-50%);white-space:nowrap;background:var(--olive-d);color:#f7f5ea;font-size:15px;line-height:1;padding:7px 10px;border-radius:10px;opacity:0;pointer-events:none;transition:opacity .15s}
 .bw:hover .lbl,.bw:has(:focus-visible) .lbl{opacity:1}.bw:has([aria-expanded=true]) .lbl{opacity:0}
-.ch-acts{position:relative;display:flex;flex-direction:column;align-items:flex-end;gap:4px}.ch-acts .row{display:flex;gap:4px}.note{font-size:15px;font-style:italic;color:var(--muted);min-height:1em}
+.ch-acts{position:relative;display:flex;flex-direction:column;align-items:flex-end;gap:4px}.ch-acts .row{display:flex;gap:4px}
+.ch-acts .note{position:absolute;top:50%;right:calc(100% + 8px);transform:translateY(-50%);white-space:nowrap}.note{font-size:15px;font-style:italic;color:var(--muted);min-height:1em}
 .pop{position:absolute;right:0;top:48px;width:320px;max-width:calc(100vw - 36px);background:#faf9f0;border:1px solid var(--line);border-radius:18px;box-shadow:0 10px 30px rgba(43,42,30,.12);padding:18px;display:flex;flex-direction:column;gap:10px;z-index:20}
 .pop[hidden]{display:none}.pop label,.pop p{font-size:15px;line-height:1.4;color:var(--ink);margin:0}.pop form.follow input{width:auto;background:#fff}
 .pop .when-on,.pop.on .when-off,.pop.on form{display:none}.pop.on .when-on{display:block}
@@ -96,7 +97,7 @@ header nav{flex-basis:100%}header nav a:first-child{margin-left:0}}
 .tile{position:relative}.tile-a{text-decoration:none;color:inherit}.tile-a::after{content:"";position:absolute;inset:0}.tile .heart{position:absolute;right:16px;bottom:20px;z-index:1}.tile.saveable b,.tile.saveable span{padding-right:36px}
 .buy-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.icons-only{margin:28px 0 6px}.icons-only .ib:first-child{margin-left:-10px}.buy-row .sheet{margin-left:auto;font-size:15px;color:var(--muted)}.ask form.stack{max-width:none}
 @media(pointer:coarse){.bw .lbl{display:none}.ib{width:44px;height:44px}}
-@media(max-width:600px){.ch-acts{align-items:flex-start}.pop{left:0;right:auto}}`;
+@media(max-width:600px){.ch-acts{align-items:flex-start}.ch-acts .note{right:auto;left:calc(100% + 8px)}.pop{left:0;right:auto}}`;
 
 // Line icons (24px grid, drawn by CSS stroke so they follow currentColor).
 export const ICON = {
