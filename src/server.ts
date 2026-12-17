@@ -321,7 +321,8 @@ app.get("/me", async (req, res) => {
     <header><div><h1>Your channels</h1><p>${esc(u.email)}</p></div></header>
     <div id="payoutsTop"></div>
     <div class="msg"><h1>About you</h1><p>Shown at the top of every channel you publish.</p>
-      <div class="about me-about"><span id="avatarSlot"></span><label class="photo-pick" id="photoPick" hidden><input type="file" accept="image/*" id="photoInput" class="sr"><span>Change photo</span></label></div>
+      <div class="about me-about"><span id="avatarSlot"></span><label class="photo-pick" id="photoPick" hidden><input type="file" accept="image/*" id="photoInput" class="sr"><span>Change photo</span></label><a href="#" class="photo-pick" id="photoAdjust" hidden>Adjust</a></div>
+      <div id="photoEdit" class="photo-edit" hidden></div>
       <form id="nameForm" class="stack"><input id="nameInput" required maxlength="80" placeholder="Your name">
         <textarea id="bioInput" maxlength="400" placeholder="A few lines about you: what you collect, where you're based, what draws you to a piece."></textarea><button>Save</button></form><p id="nameOut"></p></div>
     <div class="msg" style="border-top:1px solid var(--line)"><h1>New channel</h1>
@@ -496,24 +497,71 @@ app.get("/me", async (req, res) => {
       slot.replaceChildren(me.image ? h('img', { class: 'avatar', src: thumb(me.image), alt: '' })
         : h('span', { class: 'avatar', 'aria-hidden': 'true' }, (me.name || '?').trim().charAt(0).toUpperCase()));
       document.querySelector('#photoPick span').textContent = me.image ? 'Change photo' : 'Add a photo';
+      document.getElementById('photoAdjust').hidden = !me.image || document.getElementById('photoPick').hidden;
     }
-    document.getElementById('photoInput').addEventListener('change', async (e) => {
-      const photo = e.target.files[0]; if (!photo) return;
-      const out = document.getElementById('nameOut'); out.textContent = 'Uploading your photo…';
+    async function uploadPhoto(photo) {
+      const out = document.getElementById('nameOut'); out.textContent = 'Saving your photo…';
       try {
         const r = await fetch('/api/me/photo', { method: 'POST', headers: { 'Content-Type': photo.type || 'application/octet-stream' }, body: photo });
         const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Upload failed');
         ME.image = j.image; showAvatar(ME); out.textContent = 'Photo saved.';
-      } catch (err) { out.textContent = err.message; }
+        return true;
+      } catch (err) { out.textContent = err.message; return false; }
+    }
+    // Position the photo in its circle: drag to move, slide to zoom. Zooming out leaves room around the head,
+    // filled with the site's mat colour. The result is saved as a new square photo.
+    function editPhoto(src, fallback) {
+      const box = document.getElementById('photoEdit'), V = 220;
+      const img = new Image();
+      img.onerror = () => { box.hidden = true; if (fallback) uploadPhoto(fallback); };
+      img.onload = () => {
+        const w = img.naturalWidth, hh = img.naturalHeight, base = Math.max(V / w, V / hh);
+        let z = 1, x = 0, y = 0;
+        const frame = h('div', { class: 'crop' }); frame.append(img);
+        const zoom = h('input', { type: 'range', min: '0.5', max: '3', step: '0.01', value: '1', 'aria-label': 'Zoom' });
+        const draw = () => {
+          const sc = base * z, lim = (n) => (n * sc) / 2 + V / 2 - 24;
+          x = Math.max(-lim(w), Math.min(lim(w), x)); y = Math.max(-lim(hh), Math.min(lim(hh), y));
+          img.style.width = w * sc + 'px'; img.style.height = hh * sc + 'px';
+          img.style.left = V / 2 + x - (w * sc) / 2 + 'px'; img.style.top = V / 2 + y - (hh * sc) / 2 + 'px';
+        };
+        let drag = null;
+        frame.addEventListener('pointerdown', (e) => { drag = { px: e.clientX, py: e.clientY, x, y }; frame.setPointerCapture(e.pointerId); frame.classList.add('on'); });
+        frame.addEventListener('pointermove', (e) => { if (!drag) return; x = drag.x + e.clientX - drag.px; y = drag.y + e.clientY - drag.py; draw(); });
+        const end = () => { drag = null; frame.classList.remove('on'); };
+        frame.addEventListener('pointerup', end); frame.addEventListener('pointercancel', end);
+        frame.addEventListener('wheel', (e) => { e.preventDefault(); z = Math.max(0.5, Math.min(3, z * (e.deltaY < 0 ? 1.05 : 0.95))); zoom.value = String(z); draw(); }, { passive: false });
+        zoom.addEventListener('input', () => { z = parseFloat(zoom.value); draw(); });
+        const save = h('button', { type: 'button', onclick: async () => {
+          save.disabled = true;
+          const S = 800, k = S / V, sc = base * z, c = document.createElement('canvas'); c.width = c.height = S;
+          const g = c.getContext('2d'); g.fillStyle = '#e9e4d8'; g.fillRect(0, 0, S, S);
+          g.drawImage(img, (V / 2 + x - (w * sc) / 2) * k, (V / 2 + y - (hh * sc) / 2) * k, w * sc * k, hh * sc * k);
+          const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92));
+          if (blob && await uploadPhoto(blob)) box.hidden = true; else save.disabled = false;
+        } }, 'Save photo');
+        const cancel = h('a', { href: '#', onclick: (e) => { e.preventDefault(); box.hidden = true; } }, 'Cancel');
+        box.replaceChildren(frame, h('div', { class: 'pe-side' },
+          h('p', {}, 'Drag to move. Slide left for more room around you.'),
+          h('label', { class: 'pe-zoom' }, h('span', {}, 'Zoom'), zoom),
+          h('div', { class: 'pe-act' }, save, cancel)));
+        box.hidden = false; draw();
+      };
+      img.src = src;
+    }
+    document.getElementById('photoInput').addEventListener('change', (e) => {
+      const photo = e.target.files[0]; if (!photo) return;
+      editPhoto(URL.createObjectURL(photo), photo);
       e.target.value = '';
     });
+    document.getElementById('photoAdjust').addEventListener('click', (e) => { e.preventDefault(); if (ME.image) editPhoto(ME.image); });
 
     async function render() {
       const me = await api('GET', '/api/me'); ME = me;
       document.getElementById('nameInput').value = me.name;
       document.getElementById('bioInput').value = me.bio || '';
       showAvatar(me);
-      document.getElementById('photoPick').hidden = !me.storageReady;
+      document.getElementById('photoPick').hidden = !me.storageReady; showAvatar(me);
       renderPayouts(me);
       document.getElementById('chKind').hidden = !me.isAdmin;
       const root = document.getElementById('channels'); root.replaceChildren();
