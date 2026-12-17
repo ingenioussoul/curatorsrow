@@ -1051,7 +1051,7 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
       for (const q of [...list].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))) if (waiting(q)) (line[q.pieceId] = line[q.pieceId] || []).push(q.id);
       const nth = (n) => n + (n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
       for (const q of list) {
-        const act = h('div', { class: 'a' }), msg = h('small', { class: 'iq-msg' });
+        const act = h('div', { class: 'a' }), msg = h('div', { class: 'iq-msg' });
         const live = isLive(q), held = holder[q.pieceId], queue = line[q.pieceId] || [];
         const pos = waiting(q) && (held || queue.length > 1) ? queue.indexOf(q.id) + 1 : 0;
         const place = pos ? h(held ? 'span' : 'p', { class: 'st line' }, pos === 1 ? 'Next in line' : nth(pos) + ' in line') : '';
@@ -1061,11 +1061,21 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
           if (ok) { loadInquiries(); if (!r.mailed) alert('The email did not send. Copy the link from the list and send it yourself.'); }
           else { msg.textContent = r.error || 'Failed'; e.target.disabled = false; }
         } }, label);
-        const decline = h('a', { href: '#', onclick: async (e) => {
+        const decline = h('a', { href: '#', onclick: (e) => {
           e.preventDefault();
-          if (!confirm('Decline ' + q.name + "'s inquiry? No email is sent" + (live ? ', and the hold on the piece is released.' : '.'))) return;
-          const { ok, j: r } = await call('POST', '/api/admin/inquiries/' + q.id + '/decline');
-          if (ok) loadInquiries(); else msg.textContent = r.error || 'Failed';
+          const note = h('input', { type: 'checkbox' }); note.checked = true;
+          const first = q.name.split(/\\s+/)[0];
+          const go = h('button', { class: 'ghost', onclick: async () => {
+            go.disabled = true;
+            const { ok, j: r } = await call('POST', '/api/admin/inquiries/' + q.id + '/decline', { note: note.checked });
+            if (!ok) { go.disabled = false; msg.append(h('p', {}, r.error || 'Failed')); return; }
+            if (r.mailFailed) alert('Declined, but the note to ' + first + ' did not send. You may want to email them yourself.');
+            loadInquiries();
+          } }, 'Decline');
+          msg.replaceChildren(h('div', { class: 'iq-dec' },
+            h('label', {}, note, ' Send ' + first + ' a short note that it isn’t available'),
+            go, h('a', { href: '#', onclick: (ev) => { ev.preventDefault(); msg.replaceChildren(); } }, 'Cancel')),
+            live ? h('p', {}, 'The hold on the piece is released.') : '');
         } }, 'Decline');
         const copy = h('a', { href: '#', onclick: (e) => { e.preventDefault(); navigator.clipboard.writeText(q.link).then(() => { msg.textContent = 'Link copied.'; }); } }, 'Copy link');
         if (q.status === 'paid') act.append(h('p', { class: 'st paid' }, q.paidCents != null ? 'Paid · ' + money(q.paidCents - q.feeCents) + ' to the curator, ' + money(q.feeCents) + ' to you' : 'Paid'));
