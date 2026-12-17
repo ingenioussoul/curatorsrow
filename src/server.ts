@@ -50,6 +50,8 @@ const needAdmin = async (req: Request, res: Response, next: NextFunction) => {
 
 // --- Homes: inquire-only listings, referred to the listing agent through Christopher's brokerage.
 // Hidden from everyone but admins until an admin turns the Homes switch on.
+// Sold pieces go after everything still for sale; order is otherwise kept.
+const soldLast = <T extends { status: string | null }>(ps: T[]) => [...ps.filter((x) => x.status !== "sold"), ...ps.filter((x) => x.status === "sold")];
 const BROKERAGE = "TX Referral Alliance, Inc.";
 const REFERRAL_FORM = "https://www.txreferralalliance.com/need-to-place-a-referral-click-here";
 const isAdminUser = (u: { email: string } | null) => !!u && ADMINS.includes(u.email.toLowerCase());
@@ -153,7 +155,7 @@ app.get("/c/:slug", async (req, res) => {
   if (ch?.kind === "homes" && !(await canSeeHomes(req))) return void res.status(404).send(page("Not found", `<div class="msg">No such channel.</div>`));
   if (!ch) return void res.status(404).send(page("Not found", `<div class="msg">No such channel.</div>`));
   const [curator] = await db.select({ name: user.name, image: user.image, bio: user.bio }).from(user).where(eq(user.id, ch.curatorId));
-  const items = await db.select().from(pieces).where(eq(pieces.channelId, ch.id)).orderBy(desc(pieces.createdAt));
+  const items = soldLast(await db.select().from(pieces).where(eq(pieces.channelId, ch.id)).orderBy(desc(pieces.createdAt)));
   const cards = items.map((p) => tile(`/p/${p.id}`, thumbOf(p.imageUrl), p.title, p.status === "sold" ? "Sold" : money(p.priceCents), p.status, p.title, p.id)).join("");
   const hidden = ch.kind === "homes" && !(await homesOn()) ? `<div class="thanks">Only you can see this. Homes are off for everyone else until you turn them on in Admin.</div>` : "";
   res.send(page(`${ch.title} — Curators Row`, `
@@ -558,7 +560,7 @@ app.get("/p/:id", async (req, res) => {
   const p = await loadPiece(req.params.id);
   if (!p || (p.kind === "homes" && !(await canSeeHomes(req)))) return void res.status(404).send(page("Not found", `<div class="msg">No such piece.</div>`));
   const isHome = p.kind === "homes";
-  const others = await db.select().from(pieces).where(eq(pieces.channelId, p.channelId)).orderBy(desc(pieces.createdAt));
+  const others = soldLast(await db.select().from(pieces).where(eq(pieces.channelId, p.channelId)).orderBy(desc(pieces.createdAt)));
   const more = others.filter((o) => o.id !== p.id).slice(0, 4).map((o) =>
     tile(`/p/${o.id}`, thumbOf(o.imageUrl), o.title, o.status === "sold" ? "Sold" : money(o.priceCents), o.status, o.title, o.id)).join("");
   const canBuy = !isHome && stripeReady && p.status === "available" && !!p.payReady && (p.priceCents ?? 0) >= 50 && !p.curatorEmail.endsWith("@" + SAMPLE_DOMAIN);
