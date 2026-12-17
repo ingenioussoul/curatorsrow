@@ -12,7 +12,7 @@ import { mailDiagnostics, sendMail } from "./mail.js";
 import { setupDatabase } from "./setup.js";
 import { runDigest, startDigestScheduler } from "./digest.js";
 import { SAMPLE_DOMAIN, addSample, removeSample, sampleStatus } from "./sample.js";
-import { IMG_FILE, IMG_PATH, deletePhoto, getPhoto, saveCutout, savePhoto, storageCheck, storageConfig, storageReady, thumbOf } from "./storage.js";
+import { IMG_FILE, IMG_PATH, deletePhoto, getPhoto, reframePhoto, saveCutout, savePhoto, storageCheck, storageConfig, storageReady, thumbOf } from "./storage.js";
 import { CLIENT_JS, ICON, esc, heartBtn, markFollowing, money, page, shareBtn, tile, wall } from "./views.js";
 import { button, emailShell, p as para } from "./emailTemplate.js";
 import { finePrintPage } from "./policies.js";
@@ -106,6 +106,7 @@ app.post("/api/channels/:id/pieces", needCurator, async (req, res) => {
     priceCents: z.number().int().nonnegative().optional(),
     shippingCents: z.number().int().min(0).max(1_000_000).optional(),
     imageUrl: z.union([z.url(), z.string().regex(IMG_PATH)]),
+    imageSource: z.string().regex(IMG_PATH).optional(),
     // Homes only
     area: z.string().trim().max(80).optional(),
     beds: z.number().int().min(0).max(99).optional(),
@@ -134,6 +135,13 @@ app.post("/api/upload", needCurator, express.raw({ type: ["image/*", "applicatio
   // The cut-out is the default; the original is kept so the curator can switch back.
   const cutoutUrl = await saveCutout(req.body);
   res.status(201).json({ imageUrl: cutoutUrl ?? originalUrl, cutoutUrl, originalUrl });
+});
+
+// Framing: place a stored photo in the 3:4 tile (zoom and position). Returns a new photo; the source is kept.
+app.post("/api/frame", needCurator, async (req, res) => {
+  const b = z.object({ src: z.string().regex(IMG_PATH), zoom: z.number().min(0.3).max(4), x: z.number().min(-2).max(2), y: z.number().min(-2).max(2) }).parse(req.body);
+  try { res.status(201).json({ imageUrl: await reframePhoto(b.src, b.zoom, b.x, b.y) }); }
+  catch (e) { res.status(400).json({ error: (e as Error).message }); }
 });
 
 app.get("/img/:file", async (req, res) => {
@@ -229,9 +237,9 @@ app.delete("/api/channels/:id", needCurator, async (req, res) => {
   if (sold.n) return void res.status(409).json({ error: "This channel has sold pieces, so it can't be deleted: your order records live here. You can edit it or mark pieces available instead." });
   const [inCheckout] = await db.select({ id: pieces.id }).from(pieces).where(and(eq(pieces.channelId, ch.id), sql`${pieces.reservedUntil} > now()`));
   if (inCheckout) return void res.status(409).json({ error: `A piece in this channel is on hold for an invited buyer. It frees up when the hold ends, or ask ${HOST} to release it.` });
-  const imgs = await db.select({ imageUrl: pieces.imageUrl }).from(pieces).where(eq(pieces.channelId, ch.id));
+  const imgs = await db.select({ imageUrl: pieces.imageUrl, imageSource: pieces.imageSource }).from(pieces).where(eq(pieces.channelId, ch.id));
   await db.delete(channels).where(eq(channels.id, ch.id)); // pieces and followers go with it
-  for (const i of imgs) await deletePhoto(i.imageUrl);
+  for (const i of imgs) { await deletePhoto(i.imageUrl); if (i.imageSource) await deletePhoto(i.imageSource); }
   res.json({ deleted: true, pieces: imgs.length });
 });
 
@@ -291,14 +299,25 @@ app.patch("/api/pieces/:id", needCurator, async (req, res) => {
     status: z.enum(["available", "sold"]).optional(),
     priceCents: z.number().int().nonnegative().nullable().optional(),
     shippingCents: z.number().int().min(0).max(1_000_000).optional(),
+    // Reframed photo: a new image made from this piece's own source photo.
+    imageUrl: z.string().regex(IMG_PATH).optional(),
+    imageSource: z.string().regex(IMG_PATH).optional(),
   }).parse(req.body);
   if (!(await ownedPiece(req.params.id, res.locals.user.id))) return void res.status(404).json({ error: "Piece not found" });
+  let oldPhoto: string | null = null;
+  if (b.imageUrl || b.imageSource) {
+    const [cur] = await db.select({ imageUrl: pieces.imageUrl, imageSource: pieces.imageSource }).from(pieces).where(eq(pieces.id, req.params.id));
+    const source = cur.imageSource ?? cur.imageUrl;
+    if (!b.imageUrl || b.imageSource !== source) return void res.status(400).json({ error: "That photo doesn't belong to this piece" });
+    if (cur.imageUrl !== source && cur.imageUrl !== b.imageUrl) oldPhoto = cur.imageUrl;
+  }
   if (!Object.keys(b).length) return void res.status(400).json({ error: "Nothing to change" });
   if (b.status === "available") {
     const [paid] = await db.select({ id: orders.id }).from(orders).where(and(eq(orders.pieceId, req.params.id), eq(orders.status, "paid")));
     if (paid) return void res.status(409).json({ error: "This piece was paid for, so it stays sold. If the sale is cancelled, the refund puts it back on sale." });
   }
   const [row] = await db.update(pieces).set(b).where(eq(pieces.id, req.params.id)).returning();
+  if (oldPhoto) await deletePhoto(oldPhoto);
   res.json(row);
 });
 
@@ -308,8 +327,8 @@ app.delete("/api/pieces/:id", needCurator, async (req, res) => {
   if (hasOrder) return void res.status(409).json({ error: "This piece has an order, so it can't be deleted: the order record lives here." });
   const [inCheckout] = await db.select({ id: pieces.id }).from(pieces).where(and(eq(pieces.id, req.params.id), sql`${pieces.reservedUntil} > now()`));
   if (inCheckout) return void res.status(409).json({ error: `This piece is on hold for an invited buyer. It frees up when the hold ends, or ask ${HOST} to release it.` });
-  const [gone] = await db.delete(pieces).where(eq(pieces.id, req.params.id)).returning({ imageUrl: pieces.imageUrl });
-  if (gone) await deletePhoto(gone.imageUrl);
+  const [gone] = await db.delete(pieces).where(eq(pieces.id, req.params.id)).returning({ imageUrl: pieces.imageUrl, imageSource: pieces.imageSource });
+  if (gone) { await deletePhoto(gone.imageUrl); if (gone.imageSource) await deletePhoto(gone.imageSource); }
   res.json({ deleted: true });
 });
 
@@ -347,6 +366,50 @@ app.get("/me", async (req, res) => {
       if (home) return money(p.priceCents) + (p.area ? ' · ' + p.area : '');
       return money(p.priceCents) + (p.shippingCents ? ' + ' + money(p.shippingCents) + ' shipping' : ' · free shipping');
     }
+    // Framing a piece: drag and zoom the photo inside the 3:4 tile it's shown in. The server makes the
+    // new photo from the untouched source, so framing again never loses anything.
+    function framer(src, onSave, onCancel) {
+      const FW = 240, FH = 320, box = h('div', { class: 'photo-edit' });
+      const img = new Image();
+      img.onerror = () => box.replaceChildren(h('small', {}, 'This photo couldn’t be loaded.'));
+      img.onload = () => {
+        const w = img.naturalWidth, hh = img.naturalHeight, base = Math.min(FW / w, FH / hh);
+        let z = 1, x = 0, y = 0;
+        const frame = h('div', { class: 'crop tile-crop' }); frame.append(img);
+        const zoom = h('input', { type: 'range', min: '0.5', max: '3', step: '0.01', value: '1', 'aria-label': 'Zoom' });
+        const draw = () => {
+          const sc = base * z, lx = (w * sc) / 2 + FW / 2 - 24, ly = (hh * sc) / 2 + FH / 2 - 24;
+          x = Math.max(-lx, Math.min(lx, x)); y = Math.max(-ly, Math.min(ly, y));
+          img.style.width = w * sc + 'px'; img.style.height = hh * sc + 'px';
+          img.style.left = FW / 2 + x - (w * sc) / 2 + 'px'; img.style.top = FH / 2 + y - (hh * sc) / 2 + 'px';
+        };
+        let drag = null;
+        frame.addEventListener('pointerdown', (e) => { drag = { px: e.clientX, py: e.clientY, x, y }; frame.setPointerCapture(e.pointerId); frame.classList.add('on'); });
+        frame.addEventListener('pointermove', (e) => { if (!drag) return; x = drag.x + e.clientX - drag.px; y = drag.y + e.clientY - drag.py; draw(); });
+        const end = () => { drag = null; frame.classList.remove('on'); };
+        frame.addEventListener('pointerup', end); frame.addEventListener('pointercancel', end);
+        frame.addEventListener('wheel', (e) => { e.preventDefault(); z = Math.max(0.5, Math.min(3, z * (e.deltaY < 0 ? 1.05 : 0.95))); zoom.value = String(z); draw(); }, { passive: false });
+        zoom.addEventListener('input', () => { z = parseFloat(zoom.value); draw(); });
+        const msg = h('small', {});
+        const save = h('button', { type: 'button', onclick: async () => {
+          save.disabled = true; msg.textContent = 'Saving…';
+          try {
+            const j = await api('POST', '/api/frame', { src, zoom: z, x: x / FW, y: y / FH });
+            await onSave(j.imageUrl); msg.textContent = '';
+          } catch (err) { msg.textContent = err.message; save.disabled = false; }
+        } }, 'Save framing');
+        const cancel = h('a', { href: '#', onclick: (e) => { e.preventDefault(); onCancel(); } }, 'Cancel');
+        box.replaceChildren(frame, h('div', { class: 'pe-side' },
+          h('p', {}, 'Drag to move. Slide to make the piece larger or smaller in its frame.'),
+          h('label', { class: 'pe-zoom' }, h('span', {}, 'Size'), zoom),
+          h('div', { class: 'pe-act' }, save, cancel), msg));
+        draw();
+      };
+      img.src = src;
+      return box;
+    }
+    const ownPhoto = (u) => String(u || '').startsWith('/img/');
+
     function pieceRow(p, reload, home) {
       const info = h('div', {}, h('b', {}, p.title), h('small', {}, priceText(p, home)));
       const editBox = h('div', {});
@@ -367,6 +430,10 @@ app.get("/me", async (req, res) => {
         info,
         h('div', { class: 'acts' },
           h('button', { class: 'ghost', onclick: edit }, home ? 'Price' : 'Price & shipping'),
+          ownPhoto(p.imageUrl) ? h('button', { class: 'ghost', onclick: () => {
+            const source = p.imageSource || p.imageUrl;
+            editBox.replaceChildren(framer(source, async (url) => { await api('PATCH', '/api/pieces/' + p.id, { imageUrl: url, imageSource: source }); reload(); }, () => editBox.replaceChildren()));
+          } }, 'Framing') : '',
           h('a', { href: '/p/' + p.id + '/sheet', target: '_blank' }, 'Tear sheet'),
           h('button', { class: 'ghost', onclick: async () => { try { await api('PATCH', '/api/pieces/' + p.id, { status: p.status === 'sold' ? 'available' : 'sold' }); reload(); } catch (err) { alert(err.message); } } }, p.status === 'sold' ? 'Mark available' : 'Mark sold'),
           h('button', { class: 'ghost', onclick: async () => { if (!confirm('Delete "' + p.title + '"?')) return; try { await api('DELETE', '/api/pieces/' + p.id); reload(); } catch (err) { alert(err.message); } } }, 'Delete')),
@@ -380,12 +447,21 @@ app.get("/me", async (req, res) => {
       const status = h('small', { class: 'tip' });
       const keep = h('input', { type: 'checkbox' });
       const keepRow = h('label', { class: 'keep', hidden: '' }, keep, ' Keep the original background');
+      // Optional framing of the chosen photo; cleared whenever the photo or background choice changes.
+      let framed = null;
+      const frameSlot = h('div', {});
+      const chosen = () => (home || keep.checked || !urls.cutoutUrl ? urls.originalUrl : urls.cutoutUrl);
+      const frameLink = h('a', { href: '#', class: 'photo-pick', hidden: '', onclick: (e) => {
+        e.preventDefault(); if (!urls) return;
+        const src = chosen();
+        frameSlot.replaceChildren(framer(src, (url) => { framed = { url, src }; preview.src = url; frameSlot.replaceChildren(); }, () => frameSlot.replaceChildren()));
+      } }, 'Adjust framing');
       // The photo uploads as soon as it's picked, so the curator sees the cut-out before saving.
       let upload = null, urls = null;
-      const show = () => { if (!urls) return; preview.src = keep.checked || !urls.cutoutUrl ? urls.originalUrl : urls.cutoutUrl; preview.hidden = false; };
+      const show = () => { if (!urls) return; framed = null; frameSlot.replaceChildren(); preview.src = chosen(); preview.hidden = false; frameLink.hidden = false; };
       keep.onchange = show;
       const file = h('input', { name: 'photo', type: 'file', accept: 'image/*', required: '', onchange: () => {
-        const photo = file.files[0]; urls = null; keep.checked = false; keepRow.hidden = true;
+        const photo = file.files[0]; urls = null; keep.checked = false; keepRow.hidden = true; framed = null; frameLink.hidden = true; frameSlot.replaceChildren();
         if (!photo) { upload = null; preview.hidden = true; status.textContent = ''; return; }
         preview.src = URL.createObjectURL(photo); preview.hidden = false;
         status.textContent = home ? 'Uploading…' : 'Removing the background…';
@@ -412,10 +488,12 @@ app.get("/me", async (req, res) => {
             const uj = await upload;
             imageUrl = home || keep.checked || !uj.cutoutUrl ? uj.originalUrl : uj.cutoutUrl;
           }
+          const imageSource = framed && framed.src === imageUrl ? imageUrl : undefined;
+          if (imageSource) imageUrl = framed.url;
           out.textContent = 'Saving…';
           const num = (k) => { const n = parseInt(String(d.get(k) || '').replace(/[^0-9]/g, ''), 10); return isNaN(n) ? undefined : n; };
           const txt = (k) => String(d.get(k) || '').trim() || undefined;
-          await api('POST', '/api/channels/' + ch.id + '/pieces', { title: d.get('title'), imageUrl,
+          await api('POST', '/api/channels/' + ch.id + '/pieces', { title: d.get('title'), imageUrl, imageSource,
             description: d.get('description') || undefined, priceCents: isNaN(price) ? undefined : Math.round(price * 100),
             ...(home ? { area: txt('area'), beds: num('beds'), baths: txt('baths'), sqft: num('sqft'), listedBy: txt('listedBy'), listedBroker: txt('listedBroker'), listedBrokerUrl: txt('listedBrokerUrl') }
               : { shippingCents: isNaN(ship) ? 0 : Math.round(ship * 100) }) });
@@ -427,6 +505,8 @@ app.get("/me", async (req, res) => {
         ME.storageReady ? status : null,
         ME.storageReady ? preview : null,
         ME.storageReady ? keepRow : null,
+        ME.storageReady ? frameLink : null,
+        ME.storageReady ? frameSlot : null,
         h('input', { name: 'price', type: 'number', min: '0', step: '0.01', placeholder: home ? 'Price in dollars' : 'Price in dollars (optional)', inputmode: 'decimal' }),
         home ? null : h('input', { name: 'shipping', type: 'number', min: '0', step: '0.01', placeholder: 'Shipping in dollars (0 or blank = free)', inputmode: 'decimal' }),
         ...(home ? [

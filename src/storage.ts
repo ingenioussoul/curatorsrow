@@ -95,3 +95,30 @@ export async function deletePhoto(url: string) {
   for (const f of [url.slice(5), thumbOf(url).slice(5)])
     await s3.send(new DeleteObjectCommand({ Bucket: bucket!.value, Key: `img/${f}` })).catch(() => {});
 }
+
+// Reframe a stored photo inside the 3:4 tile: zoom 1 fits the whole photo, x and y move its centre
+// as fractions of the frame. Space the photo doesn't cover stays transparent, like a cut-out.
+export async function reframePhoto(src: string, zoom: number, x: number, y: number): Promise<string> {
+  if (!s3 || !IMG_PATH.test(src)) throw new Error("Photo not found");
+  const f = await getPhoto(src.slice(5));
+  if (!f) throw new Error("Photo not found");
+  const chunks: Buffer[] = [];
+  for await (const c of f.body as AsyncIterable<Buffer>) chunks.push(Buffer.from(c));
+  const input = sharp(Buffer.concat(chunks), { failOn: "none" }).rotate().ensureAlpha();
+  const { width: iw = 1, height: ih = 1 } = await input.metadata();
+  const W = 1200, H = 1600, s = Math.min(W / iw, H / ih) * zoom;
+  const dw = Math.max(1, Math.round(iw * s)), dh = Math.max(1, Math.round(ih * s));
+  const left = Math.round(W / 2 + x * W - dw / 2), top = Math.round(H / 2 + y * H - dh / 2);
+  const x0 = Math.max(0, left), y0 = Math.max(0, top), x1 = Math.min(W, left + dw), y1 = Math.min(H, top + dh);
+  if (x1 <= x0 || y1 <= y0) throw new Error("The photo is out of the frame");
+  const part = await input.resize(dw, dh).extract({ left: x0 - left, top: y0 - top, width: x1 - x0, height: y1 - y0 }).png().toBuffer();
+  const png = await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite([{ input: part, left: x0, top: y0 }]).png().toBuffer();
+  const [full, thumb] = await Promise.all([
+    sharp(png).webp({ quality: 86, alphaQuality: 90 }).toBuffer(),
+    sharp(png).resize({ width: 450, height: 600 }).webp({ quality: 82, alphaQuality: 90 }).toBuffer(),
+  ]);
+  const id = randomUUID();
+  await Promise.all([put(`${id}.webp`, full, "image/webp"), put(`${id}-t.webp`, thumb, "image/webp")]);
+  return `/img/${id}.webp`;
+}
