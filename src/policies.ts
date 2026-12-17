@@ -40,7 +40,7 @@ const privacy = doc("privacy", "Privacy",
   <h2>What we collect</h2>
   <ul>
     <li><b>If you follow a channel:</b> your email address, so we can confirm your follow and send the channel's daily update. Every update has an unsubscribe link.</li>
-    <li><b>If you ask about a piece:</b> your email address and your message, which we pass to the curator so they can reply.</li>
+    <li><b>If you inquire about a piece:</b> your name, email, phone (if you give it) and message, read by Curators Row so we can reply. Inquiries about a home go to its listing curator.</li>
     <li><b>If you buy a piece:</b> your name, email, and shipping address, which we pass to the curator so they can ship it. Your card details go to Stripe, our payment provider. We never see or store your card number.</li>
     <li><b>If you are a curator:</b> your name, email, your channels and photos, and your sales. Your identity and bank details are collected and held by Stripe so you can be paid.</li>
   </ul>
@@ -53,7 +53,7 @@ const privacy = doc("privacy", "Privacy",
     <li><b>Railway</b> hosts the site and stores photos.</li>
     <li><b>Neon</b> hosts our database.</li>
   </ul>
-  <p>A curator sees the email and shipping address of people who buy from them or ask them about a piece. We may also share information if the law requires it.</p>
+  <p>A curator sees the name, email and shipping address of people who buy from them, and the inquiries sent about their homes. We may also share information if the law requires it.</p>
 
   <h2>Cookies</h2>
   <p>Curators get a sign-in cookie so they stay signed in on their device. Buyers and visitors don't need one. We don't use advertising or analytics cookies.</p>
@@ -78,7 +78,7 @@ const terms = doc("terms", "Terms",
   <h2>For buyers</h2>
   <ul>
     <li>When you buy, you are buying from the curator, and we process the payment on their behalf. Prices and shipping are shown before you pay.</li>
-    <li>Pieces are one of a kind. A piece is held for you while you check out, and the sale is final once payment succeeds, subject to our <a href="#refunds">refund policy</a>.</li>
+    <li>Pieces are one of a kind, and every piece is offered by invitation. After you inquire, you may receive a private invitation to purchase, which holds the piece for you for 48 hours at its listed price. The sale is final once payment succeeds, subject to our <a href="#refunds">refund policy</a>.</li>
     <li>Your payment is handled by Stripe and is subject to Stripe's terms.</li>
   </ul>
 
