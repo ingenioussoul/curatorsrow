@@ -663,7 +663,7 @@ app.get("/p/:id/sheet", async (req, res) => {
   const qr = await QRCode.toString(link, { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#2b2a1e", light: "#0000" } });
   res.send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(p.title)} — Tear sheet</title><style>
 @page{size:letter;margin:0.5in}
-:root{--bg:#f4f1ea;--mat:#e9e4d8;--ink:#2b2a1e;--muted:#7b775f;--line:#dcd6ca;--olive:#5b6535;--olive-d:#454d28;--sans:"Helvetica Neue",Helvetica,Arial,system-ui,sans-serif}
+:root{--bg:#f4f1ea;--mat:#e9e4d8;--ink:#2b2a1e;--muted:#7b775f;--line:#bdb5a3;--olive:#5b6535;--olive-d:#454d28;--sans:"Helvetica Neue",Helvetica,Arial,system-ui,sans-serif}
 *{box-sizing:border-box}body{margin:0;background:#dcd9c4;color:var(--ink);font:17px/1.6 Georgia,'Iowan Old Style',Palatino,serif;-webkit-font-smoothing:antialiased;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .bar{display:flex;justify-content:space-between;align-items:center;max-width:8.5in;margin:0 auto;padding:18px 0;font:15px var(--sans)}.bar{gap:16px}.bar a{color:var(--olive-d);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.bar a:hover{text-decoration:underline}.bar button{flex:none}
 .bar button{width:34px;height:34px;padding:0;display:grid;place-items:center;border:0;border-radius:14px;background:var(--ink);color:#f7f5ea;cursor:pointer;transition:background .15s,transform .1s}.bar button:hover{background:#3d3c2e}.bar button:active{transform:scale(.97)}.bar button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
