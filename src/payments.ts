@@ -262,6 +262,8 @@ export const paymentsRouter = (getUser: GetUser, isAdmin: (email: string) => boo
   });
 
   // --- Inquiries: buyers ask, the admin invites one of them to purchase. ---
+  // Sign as the admin's full name; fall back to the host's name when the account name is just a label.
+  const signer = (name: string) => (/\s/.test(name.trim()) ? name.trim() : (process.env.HOST_NAME ?? "Christopher"));
   const isAdminReq = async (req: Request) => { const u = await getUser(req); return u && isAdmin(u.email) ? u : null; };
 
   r.get("/api/admin/inquiries", async (req, res) => {
@@ -306,7 +308,7 @@ export const paymentsRouter = (getUser: GetUser, isAdmin: (email: string) => boo
           + summary([["Piece", `${p!.title} · ${p!.channelTitle}`], ["Price", money(p!.priceCents!)], ["Shipping", p!.shippingCents ? money(p!.shippingCents) : "Free"], ["Total", money(total)]], true)
           + para(`I'm holding it for you until <b>${esc(whenText(until))}</b>. This link is yours alone.`)
           + button("Complete purchase", link)
-          + para(`${esc(/\s/.test(u.name.trim()) ? u.name.trim() : (process.env.HOST_NAME ?? "Christopher"))}<br><span style="color:#7b775f;font-size:15px">Curators Row</span>`),
+          + para(`${esc(signer(u.name))}<br><span style="color:#7b775f;font-size:15px">Curators Row</span>`),
         footer: "Every piece on Curators Row is offered by invitation. Questions? Reply to this email.",
       }), { replyTo: u.email });
     } catch (e) {
@@ -316,14 +318,31 @@ export const paymentsRouter = (getUser: GetUser, isAdmin: (email: string) => boo
     res.json({ ok: true, link, heldUntil: until, mailed: true });
   });
 
+  // Decline an inquiry, optionally with a short personal note to the buyer (no reason given, so it fits every case).
   r.post("/api/admin/inquiries/:id/decline", async (req, res) => {
-    if (!(await isAdminReq(req))) return void res.status(403).json({ error: "Admins only" });
+    const u = await isAdminReq(req);
+    if (!u) return void res.status(403).json({ error: "Admins only" });
     const [q] = await db.update(inquiries).set({ status: "declined", heldUntil: null })
       .where(and(eq(inquiries.id, req.params.id), inArray(inquiries.status, ["new", "invited"]))).returning();
     if (!q) return void res.status(409).json({ error: "Only new or invited inquiries can be declined." });
     // Release this buyer's hold so the piece can go to someone else.
     if (q.token) await db.update(pieces).set({ reservedUntil: null }).where(and(eq(pieces.id, q.pieceId), eq(pieces.status, "available")));
-    res.json({ ok: true });
+    if (req.body?.note !== true) return void res.json({ ok: true, mailed: false });
+    try {
+      const [p] = await db.select({ title: pieces.title }).from(pieces).where(eq(pieces.id, q.pieceId));
+      const title = p?.title ?? "piece";
+      await sendMail(q.email, `About your inquiry: ${title}`, emailShell({
+        preview: `About your inquiry for the ${title}`, heading: "About your inquiry", sub: title,
+        body: para(`${esc(q.name.split(/\s+/)[0])}, thank you for asking about the ${esc(title)}. It isn't available, and I didn't want to leave you waiting.`)
+          + para("I'm grateful you reached out.")
+          + para(`${esc(signer(u.name))}<br><span style="color:#7b775f;font-size:15px">Curators Row</span>`),
+        footer: "Every piece on Curators Row is offered by invitation. Questions? Reply to this email.",
+      }), { replyTo: u.email });
+    } catch (e) {
+      console.error("[inquiries] decline note failed:", (e as Error).message);
+      return void res.json({ ok: true, mailed: false, mailFailed: true });
+    }
+    res.json({ ok: true, mailed: true });
   });
 
   // The buyer's private page: the piece, the total, how long it is held, and the button to pay.
