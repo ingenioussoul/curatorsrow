@@ -21,7 +21,7 @@ const refunds = doc("refunds", "Refunds",
   </ul>
 
   <h2>Changed your mind</h2>
-  <p>Every piece here is one of a kind, so we don't accept returns for a change of mind unless the curator has agreed to one. Please ask the curator your questions before you buy: every piece page has an "Ask about this piece" form.</p>
+  <p>Every piece here is one of a kind, so we don't accept returns for a change of mind unless the curator has agreed to one. Please ask your questions before you buy: every piece page has an "Inquire about this piece" form, and every piece is sold by a private invitation to purchase.</p>
 
   <h2>How to ask for a refund</h2>
   <p>Email ${mail} with the name of the piece and a short description of the problem, plus photos if it is damaged. We usually reply within two business days.</p>
