@@ -715,7 +715,7 @@ app.post("/api/pieces/:id/inquiry", async (req, res) => {
     const html = emailShell({
       preview: `${b.name} asked about ${p.title}`, heading: "A home inquiry", sub: p.title,
       body: table
-        + `<div style="margin:0 0 18px;padding:2px 0 2px 14px;border-left:3px solid #dcd6ca;white-space:pre-wrap;font-size:17px;line-height:1.6">${esc(b.message)}</div>`
+        + `<div style="margin:0 0 18px;padding:2px 0 2px 14px;border-left:3px solid #bdb5a3;white-space:pre-wrap;font-size:17px;line-height:1.6">${esc(b.message)}</div>`
         + para("Reply to this email to answer them directly. When you're ready, place the referral with your brokerage.")
         + button("Place referral", REFERRAL_FORM)
         + para(`<a href="${esc(link)}" style="color:#454d28">View the home</a>`),
@@ -730,7 +730,7 @@ app.post("/api/pieces/:id/inquiry", async (req, res) => {
       emailShell({
         preview: `${b.email} asked about ${p.title}`, heading: `A question about ${p.title}`, sub: p.channelTitle,
         body: para(`<b>${esc(b.email)}</b> wrote:`)
-          + `<div style="margin:0 0 18px;padding:2px 0 2px 14px;border-left:3px solid #dcd6ca;white-space:pre-wrap;font-size:17px;line-height:1.6">${esc(b.message)}</div>`
+          + `<div style="margin:0 0 18px;padding:2px 0 2px 14px;border-left:3px solid #bdb5a3;white-space:pre-wrap;font-size:17px;line-height:1.6">${esc(b.message)}</div>`
           + para("Reply to this email and your answer goes straight to them.") + button("View the piece", link),
         footer: "Sent from the Ask about this piece form on your Curators Row channel.",
       }),

@@ -3,7 +3,7 @@ import { esc } from "./views.js";
 
 // One look for every email: cream page, olive wordmark, Georgia, one olive button.
 // Inline styles and tables only, because mail apps ignore stylesheets.
-const INK = "#2b2a1e", MUTED = "#7b775f", LINE = "#dcd6ca", OLIVE = "#454d28", BG = "#f4f1ea";
+const INK = "#2b2a1e", MUTED = "#7b775f", LINE = "#bdb5a3", OLIVE = "#454d28", BG = "#f4f1ea";
 const FONT = "Georgia,'Iowan Old Style','Palatino Linotype',Palatino,serif";
 
 export const p = (html: string) => `<p style="margin:0 0 16px;font-size:17px;line-height:1.6;color:${INK}">${html}</p>`;
