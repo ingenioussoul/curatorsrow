@@ -296,7 +296,7 @@ app.patch("/api/pieces/:id", needCurator, async (req, res) => {
   if (!Object.keys(b).length) return void res.status(400).json({ error: "Nothing to change" });
   if (b.status === "available") {
     const [paid] = await db.select({ id: orders.id }).from(orders).where(and(eq(orders.pieceId, req.params.id), eq(orders.status, "paid")));
-    if (paid) return void res.status(409).json({ error: "This piece sold through checkout, so it stays sold. If the sale is cancelled, the refund puts it back on sale." });
+    if (paid) return void res.status(409).json({ error: "This piece was paid for, so it stays sold. If the sale is cancelled, the refund puts it back on sale." });
   }
   const [row] = await db.update(pieces).set(b).where(eq(pieces.id, req.params.id)).returning();
   res.json(row);
