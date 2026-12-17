@@ -47,8 +47,8 @@ details.tools{border-top:1px solid var(--line);padding:18px 0 30px}details.tools
 
 /* Public gallery: full-bleed hairline wall of tiles, and the piece page split in two. Bold sans for names, Georgia for prose. */
 body{overflow-x:clip}
-.wall{margin:0 calc(50% - 50vw) 64px;border-top:1px solid var(--line);overflow:hidden}
-.wall-in{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-right:-1px}
+.wall{margin:0 0 64px;border-top:1px solid var(--line);border-left:1px solid var(--line)}
+.wall-in{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
 .tile{display:flex;flex-direction:column;text-decoration:none;color:var(--ink);border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:24px 26px 26px;transition:background .2s}
 .tile:hover{background:#ebe6db;color:var(--ink)}
 .tile-img{aspect-ratio:3/4;min-height:0;padding:0;display:block;margin-bottom:18px}.tile img{width:100%;height:100%;object-fit:contain;display:block}
