@@ -4,7 +4,7 @@ export const esc = (s: unknown) =>
 // One design system for every page. Light warm olive; Georgia for a gallery feel;
 // header, content and footer all share the same .shell width.
 const css = `
-:root{--bg:#f4f1ea;--mat:#e9e4d8;--ink:#2b2a1e;--muted:#7b775f;--line:#dcd6ca;--olive:#5b6535;--olive-d:#454d28;--sans:"Helvetica Neue",Helvetica,Arial,system-ui,sans-serif}
+:root{--bg:#f4f1ea;--mat:#e9e4d8;--ink:#2b2a1e;--muted:#7b775f;--line:#bdb5a3;--olive:#5b6535;--olive-d:#454d28;--sans:"Helvetica Neue",Helvetica,Arial,system-ui,sans-serif}
 *{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
 body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:17px/1.6 Georgia,'Iowan Old Style','Palatino Linotype',Palatino,serif;-webkit-font-smoothing:antialiased}
 .shell{width:100%;max-width:1360px;margin:0 auto;padding:0 32px}.page{flex:1}
