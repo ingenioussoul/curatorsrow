@@ -7,7 +7,7 @@ import { z } from "zod";
 import QRCode from "qrcode";
 import { auth, linkCatchers } from "./auth.js";
 import { db } from "./db/index.js";
-import { channels, followers, orders, payoutAccounts, pieces, session, settings, user } from "./db/schema.js";
+import { channels, followers, inquiries, orders, payoutAccounts, pieces, session, settings, user } from "./db/schema.js";
 import { mailDiagnostics, sendMail } from "./mail.js";
 import { setupDatabase } from "./setup.js";
 import { runDigest, startDigestScheduler } from "./digest.js";
@@ -53,6 +53,7 @@ const needAdmin = async (req: Request, res: Response, next: NextFunction) => {
 // Sold pieces go after everything still for sale; order is otherwise kept.
 const soldLast = <T extends { status: string | null }>(ps: T[]) => [...ps.filter((x) => x.status !== "sold"), ...ps.filter((x) => x.status === "sold")];
 const BROKERAGE = "TX Referral Alliance, Inc.";
+const HOST = process.env.HOST_NAME ?? "Christopher"; // the person every piece inquiry goes to
 const REFERRAL_FORM = "https://www.txreferralalliance.com/need-to-place-a-referral-click-here";
 const isAdminUser = (u: { email: string } | null) => !!u && ADMINS.includes(u.email.toLowerCase());
 const homesOn = async () => (await db.select().from(settings).where(eq(settings.key, "homes")))[0]?.value === "on";
@@ -69,7 +70,7 @@ const limiter = (max: number) => {
     recent.push(now); hits.set(key, recent); return false;
   };
 };
-const tooManyAsks = limiter(5); // "Ask about this piece" messages
+const tooManyAsks = limiter(5); // piece and home inquiries
 const tooManyFollows = limiter(10); // follow confirmations sent
 
 // --- Invites (admin only) ---
@@ -227,7 +228,7 @@ app.delete("/api/channels/:id", needCurator, async (req, res) => {
   const [sold] = await db.select({ n: sql<number>`count(*)::int` }).from(orders).innerJoin(pieces, eq(pieces.id, orders.pieceId)).where(and(eq(pieces.channelId, ch.id), inArray(orders.status, ["paid", "refunded"])));
   if (sold.n) return void res.status(409).json({ error: "This channel has sold pieces, so it can't be deleted: your order records live here. You can edit it or mark pieces available instead." });
   const [inCheckout] = await db.select({ id: pieces.id }).from(pieces).where(and(eq(pieces.channelId, ch.id), sql`${pieces.reservedUntil} > now()`));
-  if (inCheckout) return void res.status(409).json({ error: "Someone is checking out with a piece in this channel right now. Try again in half an hour." });
+  if (inCheckout) return void res.status(409).json({ error: `A piece in this channel is on hold for an invited buyer. It frees up when the hold ends, or ask ${HOST} to release it.` });
   const imgs = await db.select({ imageUrl: pieces.imageUrl }).from(pieces).where(eq(pieces.channelId, ch.id));
   await db.delete(channels).where(eq(channels.id, ch.id)); // pieces and followers go with it
   for (const i of imgs) await deletePhoto(i.imageUrl);
@@ -306,7 +307,7 @@ app.delete("/api/pieces/:id", needCurator, async (req, res) => {
   const [hasOrder] = await db.select({ id: orders.id }).from(orders).where(and(eq(orders.pieceId, req.params.id), inArray(orders.status, ["paid", "refunded"])));
   if (hasOrder) return void res.status(409).json({ error: "This piece has an order, so it can't be deleted: the order record lives here." });
   const [inCheckout] = await db.select({ id: pieces.id }).from(pieces).where(and(eq(pieces.id, req.params.id), sql`${pieces.reservedUntil} > now()`));
-  if (inCheckout) return void res.status(409).json({ error: "Someone is checking out with this piece right now. Try again in half an hour." });
+  if (inCheckout) return void res.status(409).json({ error: `This piece is on hold for an invited buyer. It frees up when the hold ends, or ask ${HOST} to release it.` });
   const [gone] = await db.delete(pieces).where(eq(pieces.id, req.params.id)).returning({ imageUrl: pieces.imageUrl });
   if (gone) await deletePhoto(gone.imageUrl);
   res.json({ deleted: true });
@@ -481,12 +482,12 @@ app.get("/me", async (req, res) => {
       if (!pay.enabled) return;
       const keep = 100 - me.feePercent;
       if (pay.ready) {
-        box.append(h('div', { class: 'msg', style: 'padding-top:0' }, h('small', {}, 'Payouts connected. Buyers can check out your pieces and you keep ' + keep + '% of each sale. Shipping is yours to send.')));
+        box.append(h('div', { class: 'msg', style: 'padding-top:0' }, h('small', {}, 'Payouts connected. Buyers invited to purchase your pieces can pay, and you keep ' + keep + '% of each sale. Shipping is yours to send.')));
         return;
       }
       top.append(h('div', { class: 'msg', style: 'border-bottom:1px solid var(--line)' },
         h('h1', {}, pay.connected ? 'Finish your payout setup' : 'Get paid for your pieces'),
-        h('p', {}, 'Connect your bank through Stripe, about five minutes. Buyers can check out your pieces once this is done. You keep ' + keep + '% of each sale and it goes straight to you.'),
+        h('p', {}, 'Connect your bank through Stripe, about five minutes. Invited buyers can pay for your pieces once this is done. You keep ' + keep + '% of each sale and it goes straight to you.'),
         h('form', { action: '/connect/start', method: 'get', style: 'margin-top:12px' }, h('button', {}, pay.connected ? 'Finish setup' : 'Set up payouts'))));
     }
 
@@ -563,7 +564,6 @@ app.get("/p/:id", async (req, res) => {
   const others = soldLast(await db.select().from(pieces).where(eq(pieces.channelId, p.channelId)).orderBy(desc(pieces.createdAt)));
   const more = others.filter((o) => o.id !== p.id).slice(0, 4).map((o) =>
     tile(`/p/${o.id}`, thumbOf(o.imageUrl), o.title, o.status === "sold" ? "Sold" : money(o.priceCents), o.status, o.title, o.id)).join("");
-  const canBuy = !isHome && stripeReady && p.status === "available" && !!p.payReady && (p.priceCents ?? 0) >= 50 && !p.curatorEmail.endsWith("@" + SAMPLE_DOMAIN);
   const held = !!p.reservedUntil && new Date(p.reservedUntil) > new Date();
   const sold = p.status === "sold";
   const listed = p.listedBy || p.listedBroker
@@ -581,12 +581,10 @@ app.get("/p/:id", async (req, res) => {
     ["Curator", esc(p.curatorName)],
     ["Channel", `<a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a>`],
   ]).filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
-  // Soft squares only beside Buy now, to match the button; bare when they stand alone (sold, held, not for sale).
-  const withBuy = canBuy && !sold && !held, ic = withBuy ? "soft" : "";
-  const icons = `${heartBtn(p.id, p.title, ic)}${shareBtn("Share this piece", ic)}<a class="sheet" href="/p/${esc(p.id)}/sheet" target="_blank" rel="noopener">Tear sheet</a>`;
-  const buy = !canBuy || sold ? `<div class="buy-row icons-only">${icons}</div><p class="note" id="shareNote" aria-live="polite"></p>` : held
-    ? `<p class="held">Someone is checking out with this piece right now. If they don't finish, it will be available again shortly.</p><div class="buy-row icons-only">${icons}</div><p class="note" id="shareNote" aria-live="polite"></p>`
-    : `<div class="buy"><div class="buy-row"><button id="buyBtn" type="button">Buy now</button>${icons}</div><p class="note" id="shareNote" aria-live="polite"></p><p id="buyOut"></p><p class="fine">Ships from the curator. Read the <a href="/fine-print#refunds">refund policy</a>.</p></div>`;
+  // Every piece is offered by invitation, so the icons always stand alone: no Buy now beside them.
+  const icons = `${heartBtn(p.id, p.title, "")}${shareBtn("Share this piece", "")}<a class="sheet" href="/p/${esc(p.id)}/sheet" target="_blank" rel="noopener">Tear sheet</a>`;
+  const buy = (held && !sold && !isHome ? `<p class="held">This piece is on hold for a buyer. You can still inquire, and you'll hear if it becomes available.</p>` : "")
+    + `<div class="buy-row icons-only">${icons}</div><p class="note" id="shareNote" aria-live="polite"></p>`;
   const ask = isHome ? (sold
     ? `<div class="ask"><h2>This home has sold</h2><p>Follow <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a> to hear when new homes are added.</p></div>`
     : `<div class="ask"><h2>Inquire about this home</h2>
@@ -600,11 +598,14 @@ app.get("/p/:id", async (req, res) => {
         <p class="fine">${esc(p.curatorName)}, a licensed agent with ${esc(BROKERAGE)}, reads every inquiry and introduces you to the listing agent.</p></div>`)
     : sold
     ? `<div class="ask"><h2>This piece has sold</h2><p>Follow <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a> to hear when ${esc(p.curatorName)} adds new pieces.</p></div>`
-    : `<div class="ask"><h2>Ask about this piece</h2>
-        <form id="ask" class="stack"><input type="email" name="email" placeholder="Your email" aria-label="Your email" required>
-          <textarea name="message" aria-label="Message" placeholder="Hi ${esc(p.curatorName)}, I'm interested in this piece…" required maxlength="2000"></textarea>
+    : `<div class="ask"><h2>Inquire about this piece</h2>
+        <form id="ask" class="stack"><input name="name" placeholder="Your name" aria-label="Your name" required maxlength="120" autocomplete="name">
+          <input type="email" name="email" placeholder="Your email" aria-label="Your email" required autocomplete="email">
+          <input type="tel" name="phone" placeholder="Your phone (optional)" aria-label="Your phone (optional)" maxlength="40" autocomplete="tel">
+          <textarea name="message" aria-label="Message" placeholder="Hi ${esc(HOST)}, I'm interested in the ${esc(p.title)}…" required maxlength="2000"></textarea>
           <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-          <button>Send message</button></form><p id="askOut"></p></div>`;
+          <button>Send inquiry</button></form><p id="askOut"></p>
+        <p class="fine">Every piece is offered by invitation. ${esc(HOST)} reads each inquiry and replies personally, usually within a day.</p></div>`;
   const hiddenNote = isHome && !(await homesOn()) ? `<div class="thanks">Only you can see this. Homes are off for everyone else until you turn them on in Admin.</div>` : "";
   const paid = req.query.paid === "1" ? `<div class="thanks">Thank you. Your payment is in and a receipt is on its way to your email. ${esc(p.curatorName)} will ship this to you.</div>` : "";
   const og = `<meta property="og:title" content="${esc(p.title)} · ${esc(p.channelTitle)}"><meta property="og:description" content="${esc(p.priceCents != null ? money(p.priceCents) + " · " : "")}by ${esc(p.curatorName)} on Curators Row"><meta property="og:image" content="${esc(absUrl(p.imageUrl))}"><meta property="og:type" content="website">`;
@@ -622,17 +623,7 @@ app.get("/p/:id", async (req, res) => {
     </div>
     ${more ? `<h2 class="wall-head">More from ${esc(p.channelTitle)}</h2>${wall(more)}` : `<div style="height:64px"></div>`}
     <script>
-    const CURATOR = ${JSON.stringify(p.curatorName).replace(/</g, "\\u003c")}, PIECE = ${JSON.stringify(p.id)};
-    const buyBtn = document.getElementById('buyBtn');
-    if (buyBtn) buyBtn.addEventListener('click', async () => {
-      const out = document.getElementById('buyOut'); buyBtn.disabled = true; out.textContent = 'Taking you to checkout…';
-      try {
-        const r = await fetch('/api/pieces/' + PIECE + '/checkout', { method: 'POST' });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok || !j.url) throw new Error(j.error || 'Could not start checkout');
-        location.href = j.url;
-      } catch (err) { out.textContent = err.message; buyBtn.disabled = false; }
-    });
+    const CURATOR = ${JSON.stringify(p.curatorName).replace(/</g, "\\u003c")}, HOST = ${JSON.stringify(HOST).replace(/</g, "\\u003c")}, PIECE = ${JSON.stringify(p.id)};
     const f = document.getElementById('ask');
     if (f) f.addEventListener('submit', async (e) => {
       e.preventDefault(); const out = document.getElementById('askOut'); const btn = f.querySelector('button'); btn.disabled = true; out.textContent = 'Sending…';
@@ -641,7 +632,7 @@ app.get("/p/:id", async (req, res) => {
         const r = await fetch('/api/pieces/' + PIECE + '/inquiry', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error || 'Could not send');
-        f.replaceChildren(); out.textContent = 'Sent. ' + CURATOR + (f.dataset.home ? ' will be in touch soon.' : ' will reply to your email.');
+        const home = f.dataset.home; f.replaceChildren(); out.textContent = home ? 'Sent. ' + CURATOR + ' will be in touch soon.' : 'Sent. ' + HOST + ' will reply to you personally.';
       } catch (err) { out.textContent = err.message; btn.disabled = false; }
     });
     </script>`, "", og));
@@ -724,18 +715,23 @@ app.post("/api/pieces/:id/inquiry", async (req, res) => {
     for (const to of ADMINS) await sendMail(to, `Home inquiry: ${p.title}`, html, { replyTo: b.email });
     return void res.json({ sent: true });
   }
-  if (!p.curatorEmail.endsWith("@" + SAMPLE_DOMAIN)) { // sample curators have no inbox: demo only
-    const link = `${BASE_URL}/p/${p.id}`;
-    await sendMail(p.curatorEmail, `Question about ${p.title}`,
-      emailShell({
-        preview: `${b.email} asked about ${p.title}`, heading: `A question about ${p.title}`, sub: p.channelTitle,
-        body: para(`<b>${esc(b.email)}</b> wrote:`)
-          + `<div style="margin:0 0 18px;padding:2px 0 2px 14px;border-left:3px solid #bdb5a3;white-space:pre-wrap;font-size:17px;line-height:1.6">${esc(b.message)}</div>`
-          + para("Reply to this email and your answer goes straight to them.") + button("View the piece", link),
-        footer: "Sent from the Ask about this piece form on your Curators Row channel.",
-      }),
-      { replyTo: b.email });
-  }
+  // Pieces: every inquiry comes to the admins, who invite the buyer to purchase from Admin.
+  if (p.status === "sold") return void res.status(409).json({ error: "This piece has sold." });
+  if (!b.name) return void res.status(400).json({ error: "Please add your name." });
+  await db.insert(inquiries).values({ id: randomUUID(), pieceId: p.id, name: b.name, email: b.email, phone: b.phone || null, message: b.message });
+  const row = (k: string, v: string) => `<tr><td style="padding:6px 16px 6px 0;color:#7b775f;font-size:15px;vertical-align:top;white-space:nowrap">${k}</td><td style="padding:6px 0;font-size:17px">${v}</td></tr>`;
+  const html = emailShell({
+    preview: `${b.name} asked about ${p.title}`, heading: "An inquiry", sub: p.title,
+    body: `<table role="presentation" style="border-collapse:collapse;margin:0 0 18px">`
+      + row("Name", esc(b.name)) + row("Email", esc(b.email)) + (b.phone ? row("Phone", esc(b.phone)) : "")
+      + row("Piece", `${esc(p.title)}${p.priceCents != null ? ` · ${esc(money(p.priceCents))}` : ""}`) + row("Curator", esc(p.curatorName)) + `</table>`
+      + `<div style="margin:0 0 18px;padding:2px 0 2px 14px;border-left:3px solid #bdb5a3;white-space:pre-wrap;font-size:17px;line-height:1.6">${esc(b.message)}</div>`
+      + para("Reply to this email to answer them. When you're ready, send the invitation to purchase from Admin.")
+      + button("Open inquiries", `${BASE_URL}/admin#inquiries`),
+    footer: "Sent from the Inquire about this piece form on Curators Row.",
+  });
+  try { for (const to of ADMINS) await sendMail(to, `Inquiry: ${p.title}`, html, { replyTo: b.email }); }
+  catch (e) { console.error("[inquiries] admin email failed:", (e as Error).message); } // saved either way; it shows in Admin
   res.json({ sent: true });
 });
 
@@ -953,10 +949,11 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
 
   const homes = await homesOn();
   const homeChs = await db.select({ n: sql<number>`count(*)::int` }).from(channels).where(eq(channels.kind, "homes"));
-  const homesSub = homes ? "On. Homes channels are public, with an Inquire button instead of Buy." : "Off. Homes channels and listings are hidden from everyone but you.";
+  const homesSub = homes ? "On. Homes channels are public, with an inquiry form on each home." : "Off. Homes channels and listings are hidden from everyone but you.";
   res.send(page("Admin — Curators Row", `
     <header style="padding:14px 0 12px"><small>Admin · signed in as ${esc(u.email)}</small></header>
-    <div class="msg" id="sales-sec"><h1>Sales</h1><p class="sub">${salesSub}</p><p style="font-size:15px">Every order across curators. Refund all or part; it always goes back to the buyer.</p><div id="sales"></div></div>
+    <div class="msg" id="inquiries"><h1>Inquiries</h1><p class="sub">Send an invitation and the piece is held for that buyer for 48 hours, at its listed price.</p><div id="iqs"></div></div>
+    <div class="msg" id="sales-sec" style="border-top:1px solid var(--line)"><h1>Sales</h1><p class="sub">${salesSub}</p><p style="font-size:15px">Every order across curators. Refund all or part; it always goes back to the buyer.</p><div id="sales"></div></div>
     <div class="msg" style="border-top:1px solid var(--line)"><h1><a href="/admin/curators">Curators</a></h1><p class="sub">${curSub}</p></div>
     <div class="msg" style="border-top:1px solid var(--line)"><h1>Homes</h1><p class="sub">${homesSub}</p>
       <p style="font-size:15px;max-width:60ch">${pl(homeChs[0].n, "homes channel")}. Create them from <a href="/me">Your channels</a>. Every home inquiry comes to you, with a link to place the referral with ${esc(BROKERAGE)}</p>
@@ -1041,6 +1038,43 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
       }
     }
     loadSales();
+    const when = (d) => new Date(d).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' }).replace(':00', '').replace(' AM', ' am').replace(' PM', ' pm');
+    async function loadInquiries() {
+      const root = document.getElementById('iqs'); const { j } = await call('GET', '/api/admin/inquiries');
+      root.replaceChildren();
+      const list = (j.inquiries || []).filter((q) => q.status !== 'declined');
+      if (!list.length) { root.append(h('small', {}, 'No inquiries yet. When someone inquires about a piece, it shows up here.')); return; }
+      for (const q of list) {
+        const act = h('div', { class: 'a' }), msg = h('small', { class: 'iq-msg' });
+        const live = q.status === 'invited' && q.heldUntil && new Date(q.heldUntil) > new Date();
+        const invite = (label, cls) => h('button', { class: cls || '', onclick: async (e) => {
+          e.target.disabled = true; msg.textContent = 'Sending…';
+          const { ok, j: r } = await call('POST', '/api/admin/inquiries/' + q.id + '/invite');
+          if (ok) { loadInquiries(); if (!r.mailed) alert('The email did not send. Copy the link from the list and send it yourself.'); }
+          else { msg.textContent = r.error || 'Failed'; e.target.disabled = false; }
+        } }, label);
+        const decline = h('a', { href: '#', onclick: async (e) => {
+          e.preventDefault();
+          if (!confirm('Decline ' + q.name + "'s inquiry? No email is sent" + (live ? ', and the hold on the piece is released.' : '.'))) return;
+          const { ok, j: r } = await call('POST', '/api/admin/inquiries/' + q.id + '/decline');
+          if (ok) loadInquiries(); else msg.textContent = r.error || 'Failed';
+        } }, 'Decline');
+        const copy = h('a', { href: '#', onclick: (e) => { e.preventDefault(); navigator.clipboard.writeText(q.link).then(() => { msg.textContent = 'Link copied.'; }); } }, 'Copy link');
+        if (q.status === 'paid') act.append(h('p', { class: 'st paid' }, q.paidCents != null ? 'Paid · ' + money(q.paidCents - q.feeCents) + ' to the curator, ' + money(q.feeCents) + ' to you' : 'Paid'));
+        else if (q.pieceStatus === 'sold') act.append(h('p', { class: 'st' }, 'Sold to another buyer'), decline);
+        else if (live) act.append(h('p', { class: 'st' }, 'Invited · held until ' + when(q.heldUntil)), copy, decline);
+        else if (q.status === 'invited') act.append(h('p', { class: 'st' }, 'Invitation ended'), invite('Send again', 'ghost'), decline);
+        else act.append(invite('Send invitation'), decline);
+        root.append(h('div', { class: 'iq' },
+          h('a', { href: '/p/' + q.pieceId }, h('img', { src: q.imageUrl, alt: '' })),
+          h('div', {},
+            h('p', { class: 't' }, q.title, h('span', {}, ' · ' + money(q.priceCents) + ' · ' + q.curator)),
+            h('p', {}, [q.name, q.email, q.phone].filter(Boolean).join(' · ') + ' · ' + day(q.createdAt)),
+            h('p', { class: 'm' }, '“' + q.message + '”')),
+          act, msg));
+      }
+    }
+    loadInquiries();
     document.getElementById('digest').addEventListener('click', async () => {
       tout.textContent = 'Sending…'; const { ok, j } = await call('POST', '/api/admin/digest');
       tout.textContent = ok ? 'Digest: ' + j.pieces + ' new piece(s) in ' + j.channels + ' channel(s), ' + j.emails + ' email(s) sent' + (j.failed ? ', ' + j.failed + ' failed' : '') + '.' : (j.error || 'Failed');

@@ -95,6 +95,25 @@ export const orders = pgTable(
   (t) => [uniqueIndex("orders_session_uq").on(t.stripeSessionId), index("orders_piece_idx").on(t.pieceId)],
 );
 
+// Every piece is sold by invitation: a buyer inquires, the admin sends a private link that holds the piece for them.
+export const inquiries = pgTable(
+  "inquiries",
+  {
+    id: text("id").primaryKey(),
+    pieceId: text("piece_id").notNull().references(() => pieces.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    phone: text("phone"),
+    message: text("message").notNull(),
+    status: text("status", { enum: ["new", "invited", "declined", "paid"] }).notNull().default("new"),
+    token: text("token"), // the buyer's private purchase link
+    heldUntil: timestamp("held_until"),
+    invitedAt: timestamp("invited_at"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("inquiries_token_uq").on(t.token), index("inquiries_piece_idx").on(t.pieceId)],
+);
+
 export const channelRelations = relations(channels, ({ many }) => ({ pieces: many(pieces) }));
 export const pieceRelations = relations(pieces, ({ one }) => ({
   channel: one(channels, { fields: [pieces.channelId], references: [channels.id] }),

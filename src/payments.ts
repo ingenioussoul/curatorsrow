@@ -1,13 +1,14 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { Router, type Request, type Response } from "express";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "./db/index.js";
-import { channels, orders, payoutAccounts, pieces, user } from "./db/schema.js";
+import { channels, inquiries, orders, payoutAccounts, pieces, user } from "./db/schema.js";
 import { sendMail } from "./mail.js";
 import { BASE_URL } from "./config.js";
-import { RESERVE_MINUTES, feeFor, stripe, stripeReady, webhookReady } from "./stripe.js";
+import { feeFor, stripe, stripeReady, webhookReady } from "./stripe.js";
 import { SAMPLE_DOMAIN } from "./sample.js";
+import { thumbOf } from "./storage.js";
 import { CLIENT_JS, esc, money, page } from "./views.js";
 import { button, emailShell, p as para, summary } from "./emailTemplate.js";
 
@@ -27,6 +28,32 @@ export async function payoutStatus(curatorId: string) {
     } catch (e) { console.error("[stripe] account check failed:", (e as Error).message); }
   }
   return { enabled: true, connected: !!row, ready: !!row?.chargesEnabled };
+}
+
+export const HOLD_HOURS = 48;
+const absUrl = (u: string) => (u.startsWith("/") ? BASE_URL + u : u);
+const whenText = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: process.env.DIGEST_TZ ?? "America/Chicago", weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(d).replace(":00", "").replace(" AM", " am").replace(" PM", " pm");
+
+async function loadBuyable(id: string) {
+  const [p] = await db.select({
+    id: pieces.id, title: pieces.title, priceCents: pieces.priceCents, shippingCents: pieces.shippingCents,
+    imageUrl: pieces.imageUrl, status: pieces.status, curatorId: channels.curatorId, curatorEmail: user.email, curatorName: user.name,
+    channelTitle: channels.title, channelSlug: channels.slug,
+    acct: payoutAccounts.stripeAccountId, ready: payoutAccounts.chargesEnabled, kind: channels.kind,
+  }).from(pieces).innerJoin(channels, eq(channels.id, pieces.channelId)).innerJoin(user, eq(user.id, channels.curatorId))
+    .leftJoin(payoutAccounts, eq(payoutAccounts.curatorId, channels.curatorId)).where(eq(pieces.id, id));
+  return p ?? null;
+}
+// Why this piece can't be paid for online right now, or null if it can.
+function cantBuy(p: Awaited<ReturnType<typeof loadBuyable>>) {
+  if (!p) return "Piece not found";
+  if (!stripeReady) return "Checkout isn't switched on yet.";
+  if (p.kind === "homes") return "Homes aren't sold here.";
+  if (p.status !== "available") return "This piece has sold.";
+  if (!p.priceCents || p.priceCents < 50) return "This piece needs a price of at least $0.50 first.";
+  if (p.curatorEmail.endsWith("@" + SAMPLE_DOMAIN)) return "Sample pieces can't be bought.";
+  if (!p.acct || !p.ready) return `${p.curatorName} hasn't finished setting up payouts, so this piece can't be paid for yet.`;
+  return null;
 }
 
 export const paymentsRouter = (getUser: GetUser, isAdmin: (email: string) => boolean) => {
@@ -229,51 +256,153 @@ export const paymentsRouter = (getUser: GetUser, isAdmin: (email: string) => boo
     res.json({ ok: true, relisted: relist, refundedCents: o.refundedCents, remainingCents: left });
   });
 
-  // Buyer -> Stripe Checkout. One-of-a-kind: the piece is held for the checkout window.
-  r.post("/api/pieces/:id/checkout", async (req, res) => {
-    if (!stripeReady) return void res.status(503).json({ error: "Checkout isn't switched on yet." });
-    const [p] = await db.select({
-      id: pieces.id, title: pieces.title, priceCents: pieces.priceCents, shippingCents: pieces.shippingCents,
-      imageUrl: pieces.imageUrl, status: pieces.status, curatorId: channels.curatorId, curatorEmail: user.email,
-      acct: payoutAccounts.stripeAccountId, ready: payoutAccounts.chargesEnabled, kind: channels.kind,
-    }).from(pieces).innerJoin(channels, eq(channels.id, pieces.channelId)).innerJoin(user, eq(user.id, channels.curatorId))
-      .leftJoin(payoutAccounts, eq(payoutAccounts.curatorId, channels.curatorId)).where(eq(pieces.id, req.params.id));
-    if (!p) return void res.status(404).json({ error: "Piece not found" });
-    if (p.kind === "homes") return void res.status(409).json({ error: "Homes aren't sold here. Use the inquiry form instead." });
-    if (p.status !== "available") return void res.status(409).json({ error: "This piece has sold." });
-    if (!p.acct || !p.ready || p.curatorEmail.endsWith("@" + SAMPLE_DOMAIN) || !p.priceCents || p.priceCents < 50)
-      return void res.status(409).json({ error: "This piece can't be bought online yet. Ask the curator about it instead." });
+  // Every piece is sold by invitation, so there is no public checkout any more.
+  r.post("/api/pieces/:id/checkout", (_req, res) => {
+    res.status(409).json({ error: "Every piece is offered by invitation. Send an inquiry from the piece page." });
+  });
 
-    // Take the hold atomically so two buyers can't both pay for one piece.
-    const held = await db.update(pieces)
-      .set({ reservedUntil: sql`now() + make_interval(mins => ${RESERVE_MINUTES})` })
-      .where(and(eq(pieces.id, p.id), eq(pieces.status, "available"), sql`(${pieces.reservedUntil} is null or ${pieces.reservedUntil} < now())`))
+  // --- Inquiries: buyers ask, the admin invites one of them to purchase. ---
+  const isAdminReq = async (req: Request) => { const u = await getUser(req); return u && isAdmin(u.email) ? u : null; };
+
+  r.get("/api/admin/inquiries", async (req, res) => {
+    if (!(await isAdminReq(req))) return void res.status(403).json({ error: "Admins only" });
+    const rows = await db.select({
+      id: inquiries.id, name: inquiries.name, email: inquiries.email, phone: inquiries.phone, message: inquiries.message,
+      status: inquiries.status, token: inquiries.token, heldUntil: inquiries.heldUntil, createdAt: inquiries.createdAt,
+      pieceId: pieces.id, title: pieces.title, imageUrl: pieces.imageUrl, priceCents: pieces.priceCents, pieceStatus: pieces.status, curator: user.name,
+      paidCents: sql<number | null>`(select o.item_cents + o.shipping_cents from ${orders} o where o.piece_id = ${pieces.id} and o.status = 'paid' limit 1)`,
+      feeCents: sql<number | null>`(select o.fee_cents from ${orders} o where o.piece_id = ${pieces.id} and o.status = 'paid' limit 1)`,
+    }).from(inquiries).innerJoin(pieces, eq(pieces.id, inquiries.pieceId)).innerJoin(channels, eq(channels.id, pieces.channelId)).innerJoin(user, eq(user.id, channels.curatorId))
+      .orderBy(desc(inquiries.createdAt)).limit(100);
+    res.json({ inquiries: rows.map((q) => ({ ...q, imageUrl: thumbOf(q.imageUrl), link: q.token ? `${BASE_URL}/buy/${q.token}` : null })) });
+  });
+
+  // Send (or send again) the private purchase link. The piece is held for this buyer for 48 hours.
+  r.post("/api/admin/inquiries/:id/invite", async (req, res) => {
+    const u = await isAdminReq(req);
+    if (!u) return void res.status(403).json({ error: "Admins only" });
+    const [q] = await db.select().from(inquiries).where(eq(inquiries.id, req.params.id));
+    if (!q) return void res.status(404).json({ error: "Inquiry not found" });
+    if (q.status === "paid") return void res.status(409).json({ error: "This buyer has already paid." });
+    const p = await loadBuyable(q.pieceId);
+    const why = cantBuy(p);
+    if (why) return void res.status(409).json({ error: why });
+    const until = new Date(Math.ceil((Date.now() + HOLD_HOURS * 3600e3) / 3600e3) * 3600e3); // on the hour: "Saturday at 7 pm"
+    const ownHold = q.status === "invited" && !!q.heldUntil && q.heldUntil > new Date();
+    const held = await db.update(pieces).set({ reservedUntil: until })
+      .where(and(eq(pieces.id, q.pieceId), eq(pieces.status, "available"), ownHold ? sql`true` : sql`(${pieces.reservedUntil} is null or ${pieces.reservedUntil} < now())`))
       .returning({ id: pieces.id });
-    if (!held.length) return void res.status(409).json({ error: "Someone is checking out with this piece right now. Try again in a few minutes." });
+    if (!held.length) return void res.status(409).json({ error: "This piece is on hold for another buyer right now." });
+    const token = q.token ?? randomBytes(24).toString("base64url");
+    await db.update(inquiries).set({ status: "invited", token, heldUntil: until, invitedAt: new Date() }).where(eq(inquiries.id, q.id));
+    const link = `${BASE_URL}/buy/${token}`;
+    const total = p!.priceCents! + p!.shippingCents;
+    const first = q.name.split(/\s+/)[0];
+    try {
+      await sendMail(q.email, `An invitation to purchase: ${p!.title}`, emailShell({
+        preview: `${p!.title} is held for you until ${whenText(until)}.`, heading: "An invitation to purchase", sub: p!.title,
+        body: para(`${esc(first)}, thank you for asking about the ${esc(p!.title)}. It's yours if you'd like it.`)
+          + `<img src="${esc(absUrl(thumbOf(p!.imageUrl)))}" width="240" alt="${esc(p!.title)}" style="display:block;width:240px;max-width:100%;margin:4px 0 20px;background:#e9e4d8">`
+          + summary([["Piece", `${p!.title} · ${p!.channelTitle}`], ["Price", money(p!.priceCents!)], ["Shipping", p!.shippingCents ? money(p!.shippingCents) : "Free"], ["Total", money(total)]], true)
+          + para(`I'm holding it for you until <b>${esc(whenText(until))}</b>. This link is yours alone.`)
+          + button("Complete purchase", link)
+          + para(`${esc(/\s/.test(u.name.trim()) ? u.name.trim() : (process.env.HOST_NAME ?? "Christopher"))}<br><span style="color:#7b775f;font-size:15px">Curators Row</span>`),
+        footer: "Every piece on Curators Row is offered by invitation. Questions? Reply to this email.",
+      }), { replyTo: u.email });
+    } catch (e) {
+      console.error("[inquiries] invitation email failed:", (e as Error).message);
+      return void res.json({ ok: true, link, heldUntil: until, mailed: false });
+    }
+    res.json({ ok: true, link, heldUntil: until, mailed: true });
+  });
 
-    const total = p.priceCents + p.shippingCents;
+  r.post("/api/admin/inquiries/:id/decline", async (req, res) => {
+    if (!(await isAdminReq(req))) return void res.status(403).json({ error: "Admins only" });
+    const [q] = await db.update(inquiries).set({ status: "declined", heldUntil: null })
+      .where(and(eq(inquiries.id, req.params.id), inArray(inquiries.status, ["new", "invited"]))).returning();
+    if (!q) return void res.status(409).json({ error: "Only new or invited inquiries can be declined." });
+    // Release this buyer's hold so the piece can go to someone else.
+    if (q.token) await db.update(pieces).set({ reservedUntil: null }).where(and(eq(pieces.id, q.pieceId), eq(pieces.status, "available")));
+    res.json({ ok: true });
+  });
+
+  // The buyer's private page: the piece, the total, how long it is held, and the button to pay.
+  r.get("/buy/:token", async (req, res) => {
+    const [q] = await db.select().from(inquiries).where(eq(inquiries.token, req.params.token));
+    const p = q ? await loadBuyable(q.pieceId) : null;
+    const msg = (t: string, body: string) => res.send(page(`${t} — Curators Row`, `<div class="msg"><h1>${t}</h1><p>${body}</p></div>`));
+    if (!q || !p) return void msg("Invitation not found", "This link isn't valid. Reply to your invitation email and we'll help.");
+    if (q.status === "paid") return void msg("It's yours", `Thank you. Your receipt is in your email, and ${esc(p.curatorName)} will ship ${esc(p.title)} to you.`);
+    if (p.status === "sold") return void msg("This piece has sold", `Follow <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a> to hear about new pieces.`);
+    if (q.status !== "invited" || !q.heldUntil || q.heldUntil < new Date())
+      return void msg("This invitation has ended", `Reply to your invitation email if you'd still like ${esc(p.title)}, and we'll see if it's available.`);
+    const total = p.priceCents! + p.shippingCents;
+    const specs = [["Price", money(p.priceCents!)], ["Shipping", p.shippingCents ? money(p.shippingCents) : "Free"], ["Total", money(total)], ["Curator", p.curatorName]]
+      .map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("");
+    res.send(page(`${p.title} — Your invitation`, `
+      <div class="split">
+        <div class="figure"><img src="${esc(p.imageUrl)}" alt="${esc(p.title)}"></div>
+        <div class="info">
+          <p class="crumb">An invitation for ${esc(q.name)}</p>
+          <h1 class="display">${esc(p.title)}</h1>
+          <dl class="specs">${specs}</dl>
+          <p class="desc">Held for you until <b>${esc(whenText(q.heldUntil))}</b>.</p>
+          <div class="buy"><div class="buy-row"><button id="payBtn" type="button">Complete purchase</button></div><p id="payOut"></p>
+          <p class="fine">Ships from the curator. Read the <a href="/fine-print#refunds">refund policy</a>.</p></div>
+        </div>
+      </div><div style="height:64px"></div>
+      <script>
+      const payBtn = document.getElementById('payBtn');
+      payBtn.addEventListener('click', async () => {
+        const out = document.getElementById('payOut'); payBtn.disabled = true; out.textContent = 'Taking you to checkout…';
+        try {
+          const r = await fetch(location.pathname.replace('/buy/', '/api/buy/'), { method: 'POST' });
+          const j = await r.json().catch(() => ({}));
+          if (!r.ok || !j.url) throw new Error(j.error || 'Could not start checkout');
+          location.href = j.url;
+        } catch (err) { out.textContent = err.message; payBtn.disabled = false; }
+      });
+      </script>`));
+  });
+
+  // Buyer -> Stripe Checkout, only through their invitation. The curator gets the payout; we keep the fee.
+  r.post("/api/buy/:token", async (req, res) => {
+    if (!stripeReady) return void res.status(503).json({ error: "Checkout isn't switched on yet." });
+    const [q] = await db.select().from(inquiries).where(eq(inquiries.token, req.params.token));
+    if (!q || q.status !== "invited" || !q.heldUntil || q.heldUntil < new Date())
+      return void res.status(409).json({ error: "This invitation has ended. Reply to your invitation email and we'll help." });
+    const p = await loadBuyable(q.pieceId);
+    const why = cantBuy(p);
+    if (why) return void res.status(409).json({ error: why });
+    // One open checkout per piece: close any earlier one (a second tab, or a return after cancelling).
+    const open = await db.select({ id: orders.id, sid: orders.stripeSessionId }).from(orders).where(and(eq(orders.pieceId, p!.id), eq(orders.status, "pending")));
+    for (const o of open) {
+      try { await stripe.checkout.sessions.expire(o.sid); } catch { /* already expired or finished */ }
+      await db.update(orders).set({ status: "expired" }).where(and(eq(orders.id, o.id), eq(orders.status, "pending")));
+    }
+    const total = p!.priceCents! + p!.shippingCents;
     try {
       const s = await stripe.checkout.sessions.create({
         mode: "payment",
+        customer_email: q.email,
         line_items: [
-          { quantity: 1, price_data: { currency: "usd", unit_amount: p.priceCents, product_data: { name: p.title } } },
-          ...(p.shippingCents > 0 ? [{ quantity: 1, price_data: { currency: "usd", unit_amount: p.shippingCents, product_data: { name: "Shipping" } } }] : []),
+          { quantity: 1, price_data: { currency: "usd", unit_amount: p!.priceCents!, product_data: { name: p!.title } } },
+          ...(p!.shippingCents > 0 ? [{ quantity: 1, price_data: { currency: "usd", unit_amount: p!.shippingCents, product_data: { name: "Shipping" } } }] : []),
         ],
         shipping_address_collection: { allowed_countries: ["US"] },
-        payment_intent_data: { application_fee_amount: feeFor(total), transfer_data: { destination: p.acct }, metadata: { pieceId: p.id } },
-        metadata: { pieceId: p.id },
+        payment_intent_data: { application_fee_amount: feeFor(total), transfer_data: { destination: p!.acct! }, metadata: { pieceId: p!.id, inquiryId: q.id } },
+        metadata: { pieceId: p!.id, inquiryId: q.id },
         expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
-        success_url: `${BASE_URL}/p/${p.id}?paid=1`,
-        cancel_url: `${BASE_URL}/p/${p.id}`,
+        success_url: `${BASE_URL}/p/${p!.id}?paid=1`,
+        cancel_url: `${BASE_URL}/buy/${q.token}`,
       });
       await db.insert(orders).values({
-        id: randomUUID(), pieceId: p.id, curatorId: p.curatorId, pieceTitle: p.title,
-        itemCents: p.priceCents, shippingCents: p.shippingCents, feeCents: feeFor(total), stripeSessionId: s.id,
+        id: randomUUID(), pieceId: p!.id, curatorId: p!.curatorId, pieceTitle: p!.title,
+        itemCents: p!.priceCents!, shippingCents: p!.shippingCents, feeCents: feeFor(total), stripeSessionId: s.id,
       });
       res.json({ url: s.url });
     } catch (e) {
       console.error("[stripe] checkout failed:", (e as Error).message);
-      await db.update(pieces).set({ reservedUntil: null }).where(eq(pieces.id, p.id));
       res.status(502).json({ error: "Couldn't start checkout. Please try again." });
     }
   });
@@ -294,7 +423,9 @@ export async function stripeWebhook(req: Request, res: Response) {
     } else if (event.type === "checkout.session.expired") {
       const s = event.data.object as { id: string };
       const [o] = await db.update(orders).set({ status: "expired" }).where(and(eq(orders.stripeSessionId, s.id), eq(orders.status, "pending"))).returning();
-      if (o) await db.update(pieces).set({ reservedUntil: null }).where(and(eq(pieces.id, o.pieceId), eq(pieces.status, "available")));
+      // An invited buyer's hold outlives a closed checkout: they can try again until it ends.
+      if (o) await db.update(pieces).set({ reservedUntil: null }).where(and(eq(pieces.id, o.pieceId), eq(pieces.status, "available"),
+        sql`not exists (select 1 from ${inquiries} q where q.piece_id = ${pieces.id} and q.status = 'invited' and q.held_until > now())`));
     }
   } catch (e) {
     console.error("[stripe] webhook handling failed:", (e as Error).message);
@@ -315,6 +446,8 @@ async function onPaid(s: Record<string, any>) {
     .where(and(eq(orders.stripeSessionId, s.id), sql`${orders.status} <> 'paid'`)).returning();
   if (!o) return;
   await db.update(pieces).set({ status: "sold", reservedUntil: null }).where(eq(pieces.id, o.pieceId));
+  const inquiryId = s.metadata?.inquiryId;
+  if (inquiryId) await db.update(inquiries).set({ status: "paid", heldUntil: null }).where(eq(inquiries.id, String(inquiryId)));
 
   const [c] = await db.select({ email: user.email, name: user.name }).from(user).where(eq(user.id, o.curatorId));
   const total = o.itemCents + o.shippingCents;
