@@ -29,6 +29,7 @@ export const pieces = pgTable(
     description: text("description"),
     priceCents: integer("price_cents"),
     imageUrl: text("image_url").notNull(),
+    imageSource: text("image_source"), // the uncropped photo, when the curator has reframed it
     status: text("status", { enum: ["available", "sold"] }).notNull().default("available"),
     notifiedAt: timestamp("notified_at"), // null = not yet included in a follower digest
     shippingCents: integer("shipping_cents").notNull().default(0), // flat shipping the curator sets; 0 = free

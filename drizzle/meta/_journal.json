@@ -64,6 +64,13 @@
       "when": 1797500000000,
       "tag": "0008_inquiries",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797531963362,
+      "tag": "0009_piece_framing",
+      "breakpoints": true
     }
   ]
 }
