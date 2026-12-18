@@ -237,9 +237,9 @@ app.delete("/api/channels/:id", needCurator, async (req, res) => {
   if (sold.n) return void res.status(409).json({ error: "This channel has sold pieces, so it can't be deleted: your order records live here. You can edit it or mark pieces available instead." });
   const [inCheckout] = await db.select({ id: pieces.id }).from(pieces).where(and(eq(pieces.channelId, ch.id), sql`${pieces.reservedUntil} > now()`));
   if (inCheckout) return void res.status(409).json({ error: `A piece in this channel is on hold for an invited buyer. It frees up when the hold ends, or ask ${HOST} to release it.` });
-  const imgs = await db.select({ imageUrl: pieces.imageUrl, imageSource: pieces.imageSource }).from(pieces).where(eq(pieces.channelId, ch.id));
+  const imgs = await db.select({ imageUrl: pieces.imageUrl, imageSource: pieces.imageSource, photos: pieces.photos }).from(pieces).where(eq(pieces.channelId, ch.id));
   await db.delete(channels).where(eq(channels.id, ch.id)); // pieces and followers go with it
-  for (const i of imgs) { await deletePhoto(i.imageUrl); if (i.imageSource) await deletePhoto(i.imageSource); }
+  for (const i of imgs) { await deletePhoto(i.imageUrl); if (i.imageSource) await deletePhoto(i.imageSource); for (const u of i.photos) await deletePhoto(u); }
   res.json({ deleted: true, pieces: imgs.length });
 });
 
@@ -302,9 +302,14 @@ app.patch("/api/pieces/:id", needCurator, async (req, res) => {
     // Reframed photo: a new image made from this piece's own source photo.
     imageUrl: z.string().regex(IMG_PATH).optional(),
     imageSource: z.string().regex(IMG_PATH).optional(),
+    photos: z.array(z.string().regex(IMG_PATH)).max(5).optional(), // extra photos after the cover, in order
   }).parse(req.body);
   if (!(await ownedPiece(req.params.id, res.locals.user.id))) return void res.status(404).json({ error: "Piece not found" });
-  let oldPhoto: string | null = null;
+  let oldPhoto: string | null = null, dropped: string[] = [];
+  if (b.photos) {
+    const [cur] = await db.select({ photos: pieces.photos }).from(pieces).where(eq(pieces.id, req.params.id));
+    dropped = cur.photos.filter((u) => !b.photos!.includes(u));
+  }
   if (b.imageUrl || b.imageSource) {
     const [cur] = await db.select({ imageUrl: pieces.imageUrl, imageSource: pieces.imageSource }).from(pieces).where(eq(pieces.id, req.params.id));
     const source = cur.imageSource ?? cur.imageUrl;
@@ -318,6 +323,7 @@ app.patch("/api/pieces/:id", needCurator, async (req, res) => {
   }
   const [row] = await db.update(pieces).set(b).where(eq(pieces.id, req.params.id)).returning();
   if (oldPhoto) await deletePhoto(oldPhoto);
+  for (const u of dropped) await deletePhoto(u);
   res.json(row);
 });
 
@@ -327,8 +333,8 @@ app.delete("/api/pieces/:id", needCurator, async (req, res) => {
   if (hasOrder) return void res.status(409).json({ error: "This piece has an order, so it can't be deleted: the order record lives here." });
   const [inCheckout] = await db.select({ id: pieces.id }).from(pieces).where(and(eq(pieces.id, req.params.id), sql`${pieces.reservedUntil} > now()`));
   if (inCheckout) return void res.status(409).json({ error: `This piece is on hold for an invited buyer. It frees up when the hold ends, or ask ${HOST} to release it.` });
-  const [gone] = await db.delete(pieces).where(eq(pieces.id, req.params.id)).returning({ imageUrl: pieces.imageUrl, imageSource: pieces.imageSource });
-  if (gone) { await deletePhoto(gone.imageUrl); if (gone.imageSource) await deletePhoto(gone.imageSource); }
+  const [gone] = await db.delete(pieces).where(eq(pieces.id, req.params.id)).returning({ imageUrl: pieces.imageUrl, imageSource: pieces.imageSource, photos: pieces.photos });
+  if (gone) { await deletePhoto(gone.imageUrl); if (gone.imageSource) await deletePhoto(gone.imageSource); for (const u of gone.photos) await deletePhoto(u); }
   res.json({ deleted: true });
 });
 
@@ -410,6 +416,52 @@ app.get("/me", async (req, res) => {
     }
     const ownPhoto = (u) => String(u || '').startsWith('/img/');
 
+    // Extra photos after the cover (up to 5): add with the same background choice as the cover, reorder, remove.
+    function photosPanel(p, reload, close) {
+      let list = (p.photos || []).slice();
+      const box = h('div', { class: 'photos-panel' }), msg = h('small', {});
+      const save = async (next) => {
+        msg.textContent = 'Saving…';
+        try { await api('PATCH', '/api/pieces/' + p.id, { photos: next }); list = next; p.photos = next; msg.textContent = 'Saved.'; draw(); }
+        catch (err) { msg.textContent = err.message; }
+      };
+      const move = (i, d) => { const n = list.slice(); const [x] = n.splice(i, 1); n.splice(i + d, 0, x); save(n); };
+      const adder = () => {
+        const keep = h('input', { type: 'checkbox' });
+        const keepRow = h('label', { class: 'keep', hidden: '' }, keep, ' Keep the original background');
+        const prev = h('img', { class: 'preview', alt: '', hidden: '' }), status = h('small', { class: 'tip' });
+        let urls = null;
+        const show = () => { prev.src = keep.checked || !urls.cutoutUrl ? urls.originalUrl : urls.cutoutUrl; };
+        keep.onchange = show;
+        const add = h('button', { type: 'button', hidden: '', onclick: () => save(list.concat(keep.checked || !urls.cutoutUrl ? urls.originalUrl : urls.cutoutUrl)) }, 'Add photo');
+        const file = h('input', { type: 'file', accept: 'image/*', onchange: async () => {
+          const photo = file.files[0]; if (!photo) return;
+          urls = null; add.hidden = true; keepRow.hidden = true; keep.checked = false;
+          prev.src = URL.createObjectURL(photo); prev.hidden = false; status.textContent = 'Removing the background…';
+          try {
+            const up = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': photo.type || 'application/octet-stream' }, body: photo });
+            const uj = await up.json().catch(() => ({})); if (!up.ok) throw new Error(uj.error || 'Upload failed');
+            urls = uj; show(); keepRow.hidden = !uj.cutoutUrl; add.hidden = false;
+            status.textContent = uj.cutoutUrl ? 'Background removed.' : 'This background couldn’t be removed cleanly, so the original photo is used.';
+          } catch (err) { status.textContent = err.message; }
+        } });
+        return h('div', { class: 'stack' }, file, status, prev, keepRow, add);
+      };
+      const draw = () => {
+        box.replaceChildren(
+          h('p', { class: 'tip' }, list.length ? 'The cover comes first; these follow in this order.' : 'Add up to 5 more photos: details, the back, a maker’s mark.'),
+          h('div', { class: 'ph-list' }, ...list.map((u, i) => h('div', { class: 'ph' },
+            h('img', { src: thumb(u), alt: '' }),
+            h('div', { class: 'ph-acts' },
+              i ? h('a', { href: '#', 'aria-label': 'Move earlier', onclick: (e) => { e.preventDefault(); move(i, -1); } }, '←') : '',
+              i < list.length - 1 ? h('a', { href: '#', 'aria-label': 'Move later', onclick: (e) => { e.preventDefault(); move(i, 1); } }, '→') : '',
+              h('a', { href: '#', onclick: (e) => { e.preventDefault(); if (confirm('Remove this photo?')) save(list.filter((_, j) => j !== i)); } }, 'Remove'))))),
+          list.length < 5 ? adder() : '',
+          h('div', { class: 'pe-act' }, h('a', { href: '#', onclick: (e) => { e.preventDefault(); close(); reload(); } }, 'Done')), msg);
+      };
+      draw(); return box;
+    }
+
     function pieceRow(p, reload, home) {
       const info = h('div', {}, h('b', {}, p.title), h('small', {}, priceText(p, home)));
       const editBox = h('div', {});
@@ -434,6 +486,8 @@ app.get("/me", async (req, res) => {
             const source = p.imageSource || p.imageUrl;
             editBox.replaceChildren(framer(source, async (url) => { await api('PATCH', '/api/pieces/' + p.id, { imageUrl: url, imageSource: source }); reload(); }, () => editBox.replaceChildren()));
           } }, 'Framing') : '',
+          ME.storageReady ? h('button', { class: 'ghost', onclick: () => editBox.replaceChildren(photosPanel(p, reload, () => editBox.replaceChildren())) },
+            'Photos' + (p.photos && p.photos.length ? ' (' + (p.photos.length + 1) + ')' : '')) : '',
           h('a', { href: '/p/' + p.id + '/sheet', target: '_blank' }, 'Tear sheet'),
           h('button', { class: 'ghost', onclick: async () => { try { await api('PATCH', '/api/pieces/' + p.id, { status: p.status === 'sold' ? 'available' : 'sold' }); reload(); } catch (err) { alert(err.message); } } }, p.status === 'sold' ? 'Mark available' : 'Mark sold'),
           h('button', { class: 'ghost', onclick: async () => { if (!confirm('Delete "' + p.title + '"?')) return; try { await api('DELETE', '/api/pieces/' + p.id); reload(); } catch (err) { alert(err.message); } } }, 'Delete')),
@@ -675,7 +729,7 @@ const absUrl = (u: string) => (u.startsWith("/") ? BASE_URL + u : u);
 const loadPiece = async (id: string) => {
   const [row] = await db.select({
     id: pieces.id, title: pieces.title, description: pieces.description, priceCents: pieces.priceCents,
-    imageUrl: pieces.imageUrl, status: pieces.status, shippingCents: pieces.shippingCents, reservedUntil: pieces.reservedUntil,
+    imageUrl: pieces.imageUrl, photos: pieces.photos, status: pieces.status, shippingCents: pieces.shippingCents, reservedUntil: pieces.reservedUntil,
     payReady: payoutAccounts.chargesEnabled,
     channelId: channels.id, channelTitle: channels.title, channelSlug: channels.slug, kind: channels.kind,
     area: pieces.area, beds: pieces.beds, baths: pieces.baths, sqft: pieces.sqft,
@@ -683,6 +737,16 @@ const loadPiece = async (id: string) => {
     curatorName: user.name, curatorEmail: user.email,
   }).from(pieces).innerJoin(channels, eq(channels.id, pieces.channelId)).innerJoin(user, eq(user.id, channels.curatorId)).leftJoin(payoutAccounts, eq(payoutAccounts.curatorId, channels.curatorId)).where(eq(pieces.id, id));
   return row ?? null;
+};
+
+// One photo: as before. Several: stacked down the left on desktop; on phones one at a time with thumbnails.
+const figure = (cover: string, extra: string[], title: string) => {
+  if (!extra.length) return `<div class="figure"><img src="${esc(cover)}" alt="${esc(title)}"></div>`;
+  const all = [cover, ...extra];
+  const shots = all.map((u, i) => `<img src="${esc(u)}" alt="${esc(title)}${i ? ` (photo ${i + 1})` : ""}"${i ? ' loading="lazy"' : ""}${i ? "" : ' class="on"'}>`).join("");
+  const thumbs = all.map((u, i) => `<button type="button" data-shot="${i}" aria-label="Photo ${i + 1}"${i ? "" : ' class="on"'}><img src="${esc(thumbOf(u))}" alt=""></button>`).join("");
+  return `<div class="figure stack"><div class="shots">${shots}</div><div class="thumbs">${thumbs}</div></div>`
+    + `<script>document.querySelector('.thumbs').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var i=+b.dataset.shot;document.querySelectorAll('.shots img,.thumbs button').forEach(function(el){el.classList.remove('on')});document.querySelectorAll('.shots img')[i].classList.add('on');b.classList.add('on')})</script>`;
 };
 
 app.get("/p/:id", async (req, res) => {
@@ -739,7 +803,7 @@ app.get("/p/:id", async (req, res) => {
   const og = `<meta property="og:title" content="${esc(p.title)} · ${esc(p.channelTitle)}"><meta property="og:description" content="${esc(p.priceCents != null ? money(p.priceCents) + " · " : "")}by ${esc(p.curatorName)} on Curators Row"><meta property="og:image" content="${esc(absUrl(p.imageUrl))}"><meta property="og:type" content="website">`;
   res.send(page(`${p.title} — ${p.channelTitle}`, `
     <div class="split">
-      <div class="figure"><img src="${esc(p.imageUrl)}" alt="${esc(p.title)}"></div>
+      ${figure(p.imageUrl, p.photos, p.title)}
       <div class="info">${paid}${hiddenNote}
         <p class="crumb"><a href="/">Channels</a> / <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a></p>
         <h1 class="display">${esc(p.title)}</h1>
