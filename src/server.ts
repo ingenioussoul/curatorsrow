@@ -11,7 +11,7 @@ import { channels, followers, inquiries, orders, payoutAccounts, pieces, session
 import { mailDiagnostics, sendMail } from "./mail.js";
 import { setupDatabase } from "./setup.js";
 import { runDigest, startDigestScheduler } from "./digest.js";
-import { SAMPLE_DOMAIN, addSample, removeSample, sampleStatus } from "./sample.js";
+import { SAMPLE_DOMAIN, addSample, fillSamplePhotos, removeSample, sampleStatus } from "./sample.js";
 import { IMG_FILE, IMG_PATH, deletePhoto, getPhoto, reframePhoto, saveCutout, savePhoto, storageCheck, storageConfig, storageReady, thumbOf } from "./storage.js";
 import { CLIENT_JS, ICON, esc, heartBtn, markFollowing, money, page, shareBtn, tile, wall } from "./views.js";
 import { button, emailShell, p as para } from "./emailTemplate.js";
@@ -1349,5 +1349,8 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
 
 const port = Number(process.env.PORT ?? 3000);
 await setupDatabase(ADMINS);
-app.listen(port, () => console.log(`Curators Row on :${port}`));
+app.listen(port, () => {
+  console.log(`Curators Row on :${port}`);
+  fillSamplePhotos().catch((e) => console.error("sample photos:", (e as Error).message));
+});
 startDigestScheduler();
