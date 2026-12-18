@@ -33,6 +33,28 @@ async function samplePhoto(url: string): Promise<string> {
   } catch { return url; }
 }
 
+// Extra views (back, details, maker's marks) that The Met publishes for the same object.
+const extraOf = (p: { extra?: string[] }) => p.extra ?? [];
+
+// Samples loaded before pieces had extra photos: give them their extra views once. Runs in the background at start.
+export async function fillSamplePhotos() {
+  const rows = await db.select({ id: pieces.id, title: pieces.title, photos: pieces.photos, slug: channels.slug }).from(pieces)
+    .innerJoin(channels, eq(channels.id, pieces.channelId)).innerJoin(user, eq(user.id, channels.curatorId))
+    .where(like(user.email, `%@${SAMPLE_DOMAIN}`));
+  let filled = 0;
+  for (const r of rows) {
+    if (r.photos.length) continue;
+    const ch = SAMPLE.curators.flatMap((c) => c.channels).find((c) => `${slugify(c.title)}-sample` === r.slug);
+    const src = ch?.pieces.find((p) => p.title === r.title);
+    if (!src || !extraOf(src).length) continue;
+    const ex: string[] = [];
+    for (const u of extraOf(src)) ex.push(await samplePhoto(u));
+    await db.update(pieces).set({ photos: ex }).where(eq(pieces.id, r.id));
+    filled++;
+  }
+  if (filled) console.log(`Sample pieces given extra photos: ${filled}`);
+}
+
 const sampleCuratorIds = async () =>
   (await db.select({ id: user.id }).from(user).where(like(user.email, `%@${SAMPLE_DOMAIN}`))).map((r) => r.id);
 
@@ -49,10 +71,15 @@ export async function addSample() {
         .onConflictDoNothing().returning({ id: channels.id });
       if (!made) continue;
       const now = Date.now();
-      const urls: string[] = [];
-      for (const p of ch.pieces) urls.push(await samplePhoto(p.url)); // one at a time: cut-outs are heavy
+      const urls: string[] = [], extras: string[][] = [];
+      for (const p of ch.pieces) { // one at a time: cut-outs are heavy
+        urls.push(await samplePhoto(p.url));
+        const ex: string[] = [];
+        for (const u of extraOf(p)) ex.push(await samplePhoto(u));
+        extras.push(ex);
+      }
       await db.insert(pieces).values(ch.pieces.map((p, i) => ({
-        id: randomUUID(), channelId: made.id, title: p.title, imageUrl: urls[i],
+        id: randomUUID(), channelId: made.id, title: p.title, imageUrl: urls[i], photos: extras[i],
         description: [p.date, "The Metropolitan Museum of Art, Open Access"].filter(Boolean).join(" · "),
         priceCents: priceFor(i), status: (i === 2 || i === 5 ? "sold" : "available") as "sold" | "available",
         createdAt: new Date(now - i * 3_600_000),
@@ -67,9 +94,9 @@ export async function addSample() {
 export async function removeSample() {
   const before = await sampleStatus();
   const ids = await sampleCuratorIds();
-  const imgs = ids.length ? await db.select({ imageUrl: pieces.imageUrl }).from(pieces).innerJoin(channels, eq(channels.id, pieces.channelId))
+  const imgs = ids.length ? await db.select({ imageUrl: pieces.imageUrl, photos: pieces.photos }).from(pieces).innerJoin(channels, eq(channels.id, pieces.channelId))
     .where(sql`${channels.curatorId} in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})`) : [];
   await db.delete(user).where(like(user.email, `%@${SAMPLE_DOMAIN}`)); // channels, pieces, followers cascade
-  for (const i of imgs) await deletePhoto(i.imageUrl); // our stored copies only; Met links are left alone
+  for (const i of imgs) for (const u of [i.imageUrl, ...i.photos]) await deletePhoto(u); // our stored copies only; Met links are left alone
   return before;
 }
