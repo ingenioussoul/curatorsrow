@@ -9,7 +9,7 @@ const FONT = "Georgia,'Iowan Old Style','Palatino Linotype',Palatino,serif";
 export const p = (html: string) => `<p style="margin:0 0 16px;font-size:17px;line-height:1.6;color:${INK}">${html}</p>`;
 
 export function button(label: string, url: string) {
-  return `<table role="presentation" cellspacing="0" cellpadding="0" style="margin:8px 0 22px"><tr><td style="background:${INK};border-radius:12px">
+  return `<table role="presentation" cellspacing="0" cellpadding="0" style="margin:8px 0 22px"><tr><td style="background:${INK};border-radius:0">
     <a href="${esc(url)}" style="display:inline-block;padding:13px 28px;font:17px ${FONT};color:#f7f5ea;text-decoration:none">${esc(label)}</a></td></tr></table>`;
 }
 
