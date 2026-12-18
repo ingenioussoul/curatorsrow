@@ -71,6 +71,13 @@
       "when": 1797531963362,
       "tag": "0009_piece_framing",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797563783902,
+      "tag": "0010_piece_photos",
+      "breakpoints": true
     }
   ]
 }

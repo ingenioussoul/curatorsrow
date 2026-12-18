@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm";
-import { boolean, integer, pgTable, text, timestamp, uniqueIndex, index } from "drizzle-orm/pg-core";
+import { boolean, integer, jsonb, pgTable, text, timestamp, uniqueIndex, index } from "drizzle-orm/pg-core";
 import { user } from "./auth-schema.js";
 
 export * from "./auth-schema.js";
@@ -30,6 +30,7 @@ export const pieces = pgTable(
     priceCents: integer("price_cents"),
     imageUrl: text("image_url").notNull(),
     imageSource: text("image_source"), // the uncropped photo, when the curator has reframed it
+    photos: jsonb("photos").$type<string[]>().notNull().default([]), // extra photos after the cover, in order
     status: text("status", { enum: ["available", "sold"] }).notNull().default("available"),
     notifiedAt: timestamp("notified_at"), // null = not yet included in a follower digest
     shippingCents: integer("shipping_cents").notNull().default(0), // flat shipping the curator sets; 0 = free

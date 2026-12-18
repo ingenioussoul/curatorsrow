@@ -1,0 +1,1 @@
+ALTER TABLE "pieces" ADD COLUMN "photos" jsonb DEFAULT '[]'::jsonb NOT NULL;
