@@ -80,7 +80,7 @@ header.bare{border-bottom:0}.wall-head{font:700 15px var(--sans);letter-spacing:
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .foot{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap:wrap;padding:26px 0 40px;border-top:1px solid var(--line);color:var(--muted);font-size:15px}
 .foot nav a{margin:0 0 0 20px;letter-spacing:0}
-@media(pointer:coarse){input,button,select{min-height:40px}input,textarea,select{font-size:17px}button{font-size:15px}button.dots,.menu-panel a{width:40px;height:40px;min-height:0}.dots{width:auto}.menu-panel a span{right:50px}summary{min-height:44px;display:flex;align-items:center}}
+@media(pointer:coarse){input,button,select{min-height:40px}input,textarea,select{font-size:17px}button{font-size:15px}button.dots,.menu-panel a{width:40px;height:40px;min-height:0}button.dots{width:auto;padding:0 4px 0 10px}.menu-panel a span{right:50px}summary{min-height:44px;display:flex;align-items:center}}
 .menu-panel{top:0;right:calc(100% + 8px);flex-direction:row;gap:6px;padding:0 2px}#menuMore{display:contents}.menu-panel a span{right:auto;left:50%;top:calc(100% + 8px);transform:translateX(-50%)}
 @media(max-width:600px){.shell{padding:0 18px}.top{padding-top:16px;top:-8px}header{padding:20px 0 16px}header h1.line{font-size:22px}h1{font-size:22px}
 .follow-wrap,form.follow{width:100%}form.follow input{width:auto}.prow .acts{flex-basis:100%;justify-content:flex-start;margin-left:78px}
