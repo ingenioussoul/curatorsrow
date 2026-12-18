@@ -746,7 +746,7 @@ const figure = (cover: string, extra: string[], title: string) => {
   const shots = all.map((u, i) => `<img src="${esc(u)}" alt="${esc(title)}${i ? ` (photo ${i + 1})` : ""}"${i ? ' loading="lazy"' : ""}${i ? "" : ' class="on"'}>`).join("");
   const thumbs = all.map((u, i) => `<button type="button" data-shot="${i}" aria-label="Photo ${i + 1}"${i ? "" : ' class="on"'}><img src="${esc(thumbOf(u))}" alt=""></button>`).join("");
   return `<div class="figure stack"><div class="shots">${shots}</div><div class="thumbs">${thumbs}</div></div>`
-    + `<script>document.querySelector('.thumbs').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var i=+b.dataset.shot;document.querySelectorAll('.shots img,.thumbs button').forEach(function(el){el.classList.remove('on')});document.querySelectorAll('.shots img')[i].classList.add('on');b.classList.add('on')})</script>`;
+    + `<script>document.querySelector('.thumbs').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var i=+b.dataset.shot;document.querySelectorAll('.shots img,.thumbs button').forEach(function(el){el.classList.remove('on')});document.querySelectorAll('.shots img')[i].classList.add('on');b.classList.add('on')});addEventListener('load',function(){if(getComputedStyle(document.querySelector('.thumbs')).display!='none')document.querySelectorAll('.shots img').forEach(function(m){m.loading='eager'})})</script>`;
 };
 
 app.get("/p/:id", async (req, res) => {
