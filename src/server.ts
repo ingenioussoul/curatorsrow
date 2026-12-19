@@ -1019,6 +1019,11 @@ app.delete("/api/admin/test-orders", needAdmin, async (_req, res) => {
 });
 
 // Health: DB reachable and migrated? Safe to expose (no data).
+// App icon (black marble, brass line, cream C) — from Christopher's own photo.
+for (const [url, file] of [["/apple-touch-icon.png", "apple-touch-icon.png"], ["/apple-touch-icon-precomposed.png", "apple-touch-icon.png"], ["/favicon.ico", "favicon-32.png"], ["/favicon-32.png", "favicon-32.png"]]) {
+  app.get(url, (_req, res) => { res.type("png").set("Cache-Control", "public, max-age=604800").sendFile(file, { root: "assets" }); });
+}
+
 app.get("/healthz", async (_req, res) => {
   const out: Record<string, unknown> = { app: true, db: false, migrated: false, adminRowExists: false };
   try {
