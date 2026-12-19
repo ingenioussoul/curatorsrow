@@ -13,7 +13,7 @@ import { setupDatabase } from "./setup.js";
 import { runDigest, startDigestScheduler } from "./digest.js";
 import { SAMPLE_DOMAIN, addSample, fillSamplePhotos, removeSample, sampleStatus } from "./sample.js";
 import { IMG_FILE, IMG_PATH, deletePhoto, getPhoto, reframePhoto, refitCutout, saveCutout, savePhoto, storageCheck, storageConfig, storageReady, thumbOf } from "./storage.js";
-import { CLIENT_JS, ICON, esc, heartBtn, markFollowing, money, page, shareBtn, tile, wall } from "./views.js";
+import { CLIENT_JS, ICON, esc, heartBtn, markFollowing, money, page, tile, wall } from "./views.js";
 import { button, emailShell, p as para } from "./emailTemplate.js";
 import { finePrintPage } from "./policies.js";
 import { standardPage } from "./standard.js";
@@ -194,9 +194,7 @@ app.get("/curator/:handle", async (req, res) => {
   const count = cards.length ? `, ${cards.length} channel${cards.length === 1 ? "" : "s"}` : "";
   res.send(page(`${u.name} — Curators Row`, `
     <header class="bare"><div class="ch-intro"><h1 class="line"><span>${esc(u.name)}</span> <span class="soft">/ Curator${count}</span></h1>
-    ${u.bio || u.image ? `<div class="about">${avatar(u.name, u.image)}${u.bio ? `<p>${esc(u.bio)}</p>` : ""}</div>` : ""}</div>
-    <div class="ch-acts"><div class="row"><span class="bw"><span class="lbl" aria-hidden="true">Share</span>${shareBtn("Share this curator")}</span></div>
-      <small class="note" id="shareNote" aria-live="polite"></small></div></header>
+    ${u.bio || u.image ? `<div class="about">${avatar(u.name, u.image)}${u.bio ? `<p>${esc(u.bio)}</p>` : ""}</div>` : ""}</div></header>
     ${cards.length ? wall(cards.join("")) : `<div class="msg"><p>No channels yet.</p></div>`}`));
 });
 
@@ -816,9 +814,9 @@ app.get("/p/:id", async (req, res) => {
     ["Channel", `<a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a>`],
   ]).filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
   // Every piece is offered by invitation, so the icons always stand alone: no Buy now beside them.
-  const icons = `${heartBtn(p.id, p.title, "")}${shareBtn("Share this piece", "")}<a class="sheet" href="/p/${esc(p.id)}/sheet" target="_blank" rel="noopener">Tear sheet</a>`;
+  const icons = `${heartBtn(p.id, p.title, "")}<a class="sheet" href="/p/${esc(p.id)}/sheet" target="_blank" rel="noopener">Tear sheet</a>`;
   const buy = (held && !sold && !isHome ? `<p class="held">This piece is on hold for a buyer. You can still inquire, and you'll hear if it becomes available.</p>` : "")
-    + `<div class="buy-row icons-only">${icons}</div><p class="note" id="shareNote" aria-live="polite"></p>`;
+    + `<div class="buy-row icons-only">${icons}</div>`;
   const ask = isHome ? (sold
     ? `<div class="ask"><h2>This home has sold</h2><p>Follow <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a> to hear when new homes are added.</p></div>`
     : `<div class="ask"><h2>Inquire about this home</h2>
