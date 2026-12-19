@@ -67,6 +67,9 @@ async function mask(rgb: Buffer, w: number, h: number): Promise<Buffer> {
  * with the same margins every time, so every piece sits at the same size in
  * the gallery. Returns a PNG, or null when nothing clear was found.
  */
+/** Share of the 3:4 canvas the piece may fill, each way. */
+export const FIT = 0.88;
+
 export function cutout(input: Buffer): Promise<Buffer | null> {
   const run = queue.then(async () => {
     // Work at up to 1600px; that is the largest size we store.
@@ -95,8 +98,8 @@ export function cutout(input: Buffer): Promise<Buffer | null> {
     const piece = await sharp(rgba, { raw: { width: w, height: h, channels: 4 } })
       .extract({ left: x0, top: y0, width: cw, height: ch }).png().toBuffer();
 
-    // Canvas 1200x1600 (3:4). The piece fits inside 80% x 84% of it, centred.
-    const W = 1200, H = 1600, bw = Math.round(W * 0.8), bh = Math.round(H * 0.84);
+    // Canvas 1200x1600 (3:4). The piece fits inside 88% x 88% of it, centred.
+    const W = 1200, H = 1600, bw = Math.round(W * FIT), bh = Math.round(H * FIT);
     const k = Math.min(bw / cw, bh / ch);
     const pw = Math.max(1, Math.round(cw * k)), ph = Math.max(1, Math.round(ch * k));
     const scaled = await sharp(piece).resize(pw, ph, { fit: "fill" }).png().toBuffer();

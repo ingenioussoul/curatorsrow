@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
-import { cutout, cutoutEnabled } from "./cutout.js";
+import { FIT, cutout, cutoutEnabled } from "./cutout.js";
 import { DeleteObjectCommand, GetObjectCommand, HeadBucketCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
 // Railway buckets are S3-compatible. Railway names the variables a few ways
@@ -114,6 +114,41 @@ export async function reframePhoto(src: string, zoom: number, x: number, y: numb
   const part = await input.resize(dw, dh).extract({ left: x0 - left, top: y0 - top, width: x1 - x0, height: y1 - y0 }).png().toBuffer();
   const png = await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
     .composite([{ input: part, left: x0, top: y0 }]).png().toBuffer();
+  const [full, thumb] = await Promise.all([
+    sharp(png).webp({ quality: 86, alphaQuality: 90 }).toBuffer(),
+    sharp(png).resize({ width: 450, height: 600 }).webp({ quality: 82, alphaQuality: 90 }).toBuffer(),
+  ]);
+  const id = randomUUID();
+  await Promise.all([put(`${id}.webp`, full, "image/webp"), put(`${id}-t.webp`, thumb, "image/webp")]);
+  return `/img/${id}.webp`;
+}
+
+// One-time pass for cut-outs made before pieces were sized up: if a stored photo is an untouched
+// cut-out at the old size (centred, filling 80% of the width or 84% of the height), store it again
+// at the new size. Framed photos and plain photos don't match and are left as they are.
+export async function refitCutout(src: string): Promise<string | null> {
+  if (!s3 || !/\.webp$/.test(src) || !IMG_PATH.test(src)) return null;
+  const f = await getPhoto(src.slice(5));
+  if (!f) return null;
+  const chunks: Buffer[] = [];
+  for await (const c of f.body as AsyncIterable<Buffer>) chunks.push(Buffer.from(c));
+  const img = sharp(Buffer.concat(chunks), { failOn: "none" }).ensureAlpha();
+  const { data, info } = await img.clone().extractChannel(3).raw().toBuffer({ resolveWithObject: true });
+  const W = 1200, H = 1600;
+  if (info.width !== W || info.height !== H) return null;
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++)
+    if (data[y * W + x] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null;
+  const cw = x1 - x0 + 1, ch = y1 - y0 + 1, near = (a: number, b: number) => Math.abs(a - b) <= 6;
+  const centred = near(x0, W - 1 - x1) && near(y0, H - 1 - y1);
+  const oldSize = near(cw, W * 0.8) || near(ch, H * 0.84);
+  if (!centred || !oldSize) return null;
+  const k = Math.min((W * FIT) / cw, (H * FIT) / ch);
+  const pw = Math.round(cw * k), ph = Math.round(ch * k);
+  const scaled = await img.clone().extract({ left: x0, top: y0, width: cw, height: ch }).resize(pw, ph, { fit: "fill" }).png().toBuffer();
+  const png = await sharp({ create: { width: W, height: H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .composite([{ input: scaled, left: Math.round((W - pw) / 2), top: Math.round((H - ph) / 2) }]).png().toBuffer();
   const [full, thumb] = await Promise.all([
     sharp(png).webp({ quality: 86, alphaQuality: 90 }).toBuffer(),
     sharp(png).resize({ width: 450, height: 600 }).webp({ quality: 82, alphaQuality: 90 }).toBuffer(),
