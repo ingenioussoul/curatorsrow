@@ -85,6 +85,13 @@
       "when": 1797650000000,
       "tag": "0011_piece_fit",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797660000000,
+      "tag": "0012_curator_handle",
+      "breakpoints": true
     }
   ]
 }
