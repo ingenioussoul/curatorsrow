@@ -207,20 +207,20 @@ app.get("/c/:slug", async (req, res) => {
   const [curator] = await db.select({ name: user.name }).from(user).where(eq(user.id, ch.curatorId));
   const curatorUrl = await curatorPath(ch.curatorId);
   const items = soldLast(await db.select().from(pieces).where(eq(pieces.channelId, ch.id)).orderBy(desc(pieces.createdAt)));
+  const lead = items.find((p) => p.status !== "sold") ?? items[0];
   const cards = items.map((p) => tile(`/p/${p.id}`, thumbOf(p.imageUrl), p.title, p.status === "sold" ? "Sold" : money(p.priceCents), p.status, p.title, p.id)).join("");
   const hidden = ch.kind === "homes" && !(await homesOn()) ? `<div class="thanks">Only you can see this. Homes are off for everyone else until you turn them on in Admin.</div>` : "";
   res.send(page(`${ch.title} — Curators Row`, `
-    <header class="bare"><div class="ch-intro"><h1 class="line"><span>${esc(ch.title)}</span> <span class="soft">by <a class="by" href="${esc(curatorUrl)}">${esc(curator?.name ?? "")}</a></span>${ch.description ? ` <span class="soft">/ ${esc(ch.description)}</span>` : ""}</h1>
-    </div>
-    <div class="ch-acts"><div class="row">
-      <span class="bw"><span class="lbl" aria-hidden="true">Follow</span><button type="button" class="ib" data-pop data-follow-ch="${esc(ch.id)}" aria-controls="followPop" aria-expanded="false" aria-label="Follow">${ICON.bell}</button></span>
-      <span class="bw"><span class="lbl" aria-hidden="true">Share</span>${shareBtn("Share this channel")}</span></div>
-      <div class="pop" id="followPop" hidden>
-        <label class="when-off" for="followEmail">New pieces by email, at most once a day.</label>
-        <form class="follow" method="post" action="/follow"><input type="hidden" name="channelId" value="${esc(ch.id)}"><input id="followEmail" type="email" name="email" placeholder="your email" required><button>Follow</button></form>
-        <p class="when-on">You're following ${esc(ch.title)}. Every email has an unsubscribe link.</p>
-      </div>
-      <small class="note" id="shareNote" aria-live="polite"></small></div></header>
+    <header class="bare"><div class="ch-intro"><h1 class="line"><span>${esc(ch.title)}</span> <span class="soft">by <a class="by" href="${esc(curatorUrl)}">${esc(curator?.name ?? "")}</a></span>${ch.description ? ` <span class="soft">/ ${esc(ch.description)}</span>` : ""}</h1> <button type="button" class="fw" data-pop data-follow-ch="${esc(ch.id)}" aria-controls="followPop" aria-expanded="false">Follow</button></div>
+      <div class="pop sheet" id="followPop" role="dialog" aria-modal="true" aria-label="Follow ${esc(ch.title)}" hidden>
+        <button type="button" class="x" data-pop aria-controls="followPop">Not now</button>
+        <div class="art">${lead ? `<img src="${esc(thumbOf(lead.imageUrl))}" alt="" loading="lazy">` : ""}</div>
+        <div class="txt"><p class="k">Follow</p><h2>${esc(ch.title)}</h2><p class="by">by ${esc(curator?.name ?? "")}</p>
+        <p class="b when-off">A short email when new pieces arrive in this channel. At most once a day.</p>
+        <form class="follow" method="post" action="/follow"><input type="hidden" name="channelId" value="${esc(ch.id)}"><label class="sr" for="followEmail">Your email</label><input id="followEmail" type="email" name="email" placeholder="Your email" autocomplete="email" required><button>Follow</button></form>
+        <p class="b when-on">You're following this channel. Every email has an unsubscribe link.</p>
+        <p class="fine when-off">Unsubscribe anytime, from any email.</p></div>
+      </div></header>
     ${hidden}${wall(cards)}`));
 });
 
