@@ -159,17 +159,59 @@ const avatar = (name: string, image: string | null) => image
   : `<span class="avatar" aria-hidden="true">${esc((name.trim()[0] ?? "?").toUpperCase())}</span>`;
 
 // --- Public: channel page ---
+// Curator page address. The handle comes from the name the first time it is needed and then stays,
+// so shared links keep working if the curator later changes their name.
+async function curatorPath(userId: string): Promise<string> {
+  const [u] = await db.select({ name: user.name, handle: user.handle }).from(user).where(eq(user.id, userId));
+  if (!u) return "/";
+  if (u.handle) return `/curator/${u.handle}`;
+  const base = slugify(u.name) || "curator";
+  for (let i = 1; i < 50; i++) {
+    const h = i === 1 ? base : `${base}-${i}`;
+    const [taken] = await db.select({ id: user.id }).from(user).where(eq(user.handle, h));
+    if (taken) continue;
+    try { await db.update(user).set({ handle: h }).where(and(eq(user.id, userId), sql`${user.handle} is null`)); } catch { continue; }
+    const [now] = await db.select({ handle: user.handle }).from(user).where(eq(user.id, userId));
+    if (now?.handle) return `/curator/${now.handle}`;
+  }
+  return "/";
+}
+
+app.get("/curator/:handle", async (req, res) => {
+  const [u] = await db.select({ id: user.id, name: user.name, image: user.image, bio: user.bio }).from(user).where(eq(user.handle, req.params.handle));
+  const notFound = () => void res.status(404).send(page("Not found", `<div class="msg">No such curator.</div>`));
+  if (!u) return notFound();
+  const showHomes = await canSeeHomes(req);
+  const chs = await db.select().from(channels).where(eq(channels.curatorId, u.id)).orderBy(desc(channels.createdAt));
+  const cards: string[] = [];
+  for (const c of chs) {
+    if (c.kind === "homes" && !showHomes) continue;
+    const ps = await db.select().from(pieces).where(eq(pieces.channelId, c.id)).orderBy(desc(pieces.createdAt));
+    if (!ps.length) continue;
+    const cover = ps.find((p) => p.status === "available") ?? ps[0];
+    cards.push(tile(`/c/${c.slug}`, thumbOf(cover.imageUrl), c.title, `${ps.length} ${c.kind === "homes" ? "home" : "piece"}${ps.length === 1 ? "" : "s"}`, "", ""));
+  }
+  const count = cards.length ? `, ${cards.length} channel${cards.length === 1 ? "" : "s"}` : "";
+  res.send(page(`${u.name} — Curators Row`, `
+    <header class="bare"><div class="ch-intro"><h1 class="line"><span>${esc(u.name)}</span> <span class="soft">/ Curator${count}</span></h1>
+    ${u.bio || u.image ? `<div class="about">${avatar(u.name, u.image)}${u.bio ? `<p>${esc(u.bio)}</p>` : ""}</div>` : ""}</div>
+    <div class="ch-acts"><div class="row"><span class="bw"><span class="lbl" aria-hidden="true">Share</span>${shareBtn("Share this curator")}</span></div>
+      <small class="note" id="shareNote" aria-live="polite"></small></div></header>
+    ${cards.length ? wall(cards.join("")) : `<div class="msg"><p>No channels yet.</p></div>`}`));
+});
+
 app.get("/c/:slug", async (req, res) => {
   const [ch] = await db.select().from(channels).where(eq(channels.slug, req.params.slug));
   if (ch?.kind === "homes" && !(await canSeeHomes(req))) return void res.status(404).send(page("Not found", `<div class="msg">No such channel.</div>`));
   if (!ch) return void res.status(404).send(page("Not found", `<div class="msg">No such channel.</div>`));
-  const [curator] = await db.select({ name: user.name, image: user.image, bio: user.bio }).from(user).where(eq(user.id, ch.curatorId));
+  const [curator] = await db.select({ name: user.name }).from(user).where(eq(user.id, ch.curatorId));
+  const curatorUrl = await curatorPath(ch.curatorId);
   const items = soldLast(await db.select().from(pieces).where(eq(pieces.channelId, ch.id)).orderBy(desc(pieces.createdAt)));
   const cards = items.map((p) => tile(`/p/${p.id}`, thumbOf(p.imageUrl), p.title, p.status === "sold" ? "Sold" : money(p.priceCents), p.status, p.title, p.id)).join("");
   const hidden = ch.kind === "homes" && !(await homesOn()) ? `<div class="thanks">Only you can see this. Homes are off for everyone else until you turn them on in Admin.</div>` : "";
   res.send(page(`${ch.title} — Curators Row`, `
-    <header class="bare"><div class="ch-intro"><h1 class="line"><span>${esc(ch.title)}</span> <span class="soft">by ${esc(curator?.name ?? "")}</span>${ch.description ? ` <span class="soft">/ ${esc(ch.description)}</span>` : ""}</h1>
-    ${curator?.bio || curator?.image ? `<div class="about">${avatar(curator.name, curator.image)}${curator.bio ? `<p>${esc(curator.bio)}</p>` : ""}</div>` : ""}</div>
+    <header class="bare"><div class="ch-intro"><h1 class="line"><span>${esc(ch.title)}</span> <span class="soft">by <a class="by" href="${esc(curatorUrl)}">${esc(curator?.name ?? "")}</a></span>${ch.description ? ` <span class="soft">/ ${esc(ch.description)}</span>` : ""}</h1>
+    </div>
     <div class="ch-acts"><div class="row">
       <span class="bw"><span class="lbl" aria-hidden="true">Follow</span><button type="button" class="ib" data-pop data-follow-ch="${esc(ch.id)}" aria-controls="followPop" aria-expanded="false" aria-label="Follow">${ICON.bell}</button></span>
       <span class="bw"><span class="lbl" aria-hidden="true">Share</span>${shareBtn("Share this channel")}</span></div>
@@ -345,7 +387,7 @@ app.get("/me", async (req, res) => {
   res.send(page("Your channels — Curators Row", `
     <header><div><h1>Your channels</h1><p>${esc(u.email)}</p></div></header>
     <div id="payoutsTop"></div>
-    <div class="msg"><h1>About you</h1><p>Shown at the top of every channel you publish.</p>
+    <div class="msg"><h1>About you</h1><p>Shown on <a href="${esc(await curatorPath(u.id))}">your curator page</a>, which links from every channel you publish.</p>
       <div class="about me-about"><span id="avatarSlot"></span><label class="photo-pick" id="photoPick" hidden><input type="file" accept="image/*" id="photoInput" class="sr"><span>Change photo</span></label><a href="#" class="photo-pick" id="photoAdjust" hidden>Adjust</a></div>
       <div id="photoEdit" class="photo-edit" hidden></div>
       <form id="nameForm" class="stack"><input id="nameInput" required maxlength="80" placeholder="Your name">
@@ -734,7 +776,7 @@ const loadPiece = async (id: string) => {
     channelId: channels.id, channelTitle: channels.title, channelSlug: channels.slug, kind: channels.kind,
     area: pieces.area, beds: pieces.beds, baths: pieces.baths, sqft: pieces.sqft,
     listedBy: pieces.listedBy, listedBroker: pieces.listedBroker, listedBrokerUrl: pieces.listedBrokerUrl,
-    curatorName: user.name, curatorEmail: user.email,
+    curatorName: user.name, curatorEmail: user.email, curatorId: user.id,
   }).from(pieces).innerJoin(channels, eq(channels.id, pieces.channelId)).innerJoin(user, eq(user.id, channels.curatorId)).leftJoin(payoutAccounts, eq(payoutAccounts.curatorId, channels.curatorId)).where(eq(pieces.id, id));
   return row ?? null;
 };
@@ -770,7 +812,7 @@ app.get("/p/:id", async (req, res) => {
   ] : [
     ["Price", sold ? "Sold" : p.priceCents != null ? esc(money(p.priceCents)) : ""],
     ["Shipping", sold || p.priceCents == null ? "" : p.shippingCents ? esc(money(p.shippingCents)) : "Free"],
-    ["Curator", esc(p.curatorName)],
+    ["Curator", `<a href="${esc(await curatorPath(p.curatorId))}">${esc(p.curatorName)}</a>`],
     ["Channel", `<a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a>`],
   ]).filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
   // Every piece is offered by invitation, so the icons always stand alone: no Buy now beside them.
