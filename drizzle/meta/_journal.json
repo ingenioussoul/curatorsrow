@@ -78,6 +78,13 @@
       "when": 1797563783902,
       "tag": "0010_piece_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797650000000,
+      "tag": "0011_piece_fit",
+      "breakpoints": true
     }
   ]
 }

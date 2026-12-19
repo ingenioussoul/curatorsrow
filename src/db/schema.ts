@@ -30,6 +30,7 @@ export const pieces = pgTable(
     priceCents: integer("price_cents"),
     imageUrl: text("image_url").notNull(),
     imageSource: text("image_source"), // the uncropped photo, when the curator has reframed it
+    fit: integer("fit").notNull().default(1), // 0 = cut-outs still at the old, smaller size
     photos: jsonb("photos").$type<string[]>().notNull().default([]), // extra photos after the cover, in order
     status: text("status", { enum: ["available", "sold"] }).notNull().default("available"),
     notifiedAt: timestamp("notified_at"), // null = not yet included in a follower digest

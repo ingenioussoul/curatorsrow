@@ -12,7 +12,7 @@ import { mailDiagnostics, sendMail } from "./mail.js";
 import { setupDatabase } from "./setup.js";
 import { runDigest, startDigestScheduler } from "./digest.js";
 import { SAMPLE_DOMAIN, addSample, fillSamplePhotos, removeSample, sampleStatus } from "./sample.js";
-import { IMG_FILE, IMG_PATH, deletePhoto, getPhoto, reframePhoto, saveCutout, savePhoto, storageCheck, storageConfig, storageReady, thumbOf } from "./storage.js";
+import { IMG_FILE, IMG_PATH, deletePhoto, getPhoto, reframePhoto, refitCutout, saveCutout, savePhoto, storageCheck, storageConfig, storageReady, thumbOf } from "./storage.js";
 import { CLIENT_JS, ICON, esc, heartBtn, markFollowing, money, page, shareBtn, tile, wall } from "./views.js";
 import { button, emailShell, p as para } from "./emailTemplate.js";
 import { finePrintPage } from "./policies.js";
@@ -1347,10 +1347,28 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   res.status(500).json({ error: "Something went wrong" });
 });
 
+// One-time pass: size up cut-outs stored before pieces were made bigger (new uploads are already sized).
+async function refitPieces() {
+  if (!storageReady) return;
+  const rows = await db.select({ id: pieces.id, imageUrl: pieces.imageUrl, photos: pieces.photos }).from(pieces).where(eq(pieces.fit, 0));
+  let changed = 0;
+  for (const r of rows) {
+    try {
+      const swap = async (u: string) => (await refitCutout(u).catch(() => null)) ?? u;
+      const imageUrl = await swap(r.imageUrl);
+      const photos: string[] = [];
+      for (const u of r.photos) photos.push(await swap(u));
+      if (imageUrl !== r.imageUrl || photos.some((u, i) => u !== r.photos[i])) changed++;
+      await db.update(pieces).set({ imageUrl, photos, fit: 1 }).where(eq(pieces.id, r.id));
+    } catch (e) { console.error("refit", r.id, (e as Error).message); }
+  }
+  if (rows.length) console.log(`refit: ${changed} of ${rows.length} pieces sized up`);
+}
+
 const port = Number(process.env.PORT ?? 3000);
 await setupDatabase(ADMINS);
 app.listen(port, () => {
   console.log(`Curators Row on :${port}`);
-  fillSamplePhotos().catch((e) => console.error("sample photos:", (e as Error).message));
+  fillSamplePhotos().catch((e) => console.error("sample photos:", (e as Error).message)).then(refitPieces);
 });
 startDigestScheduler();
