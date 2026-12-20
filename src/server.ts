@@ -228,8 +228,8 @@ app.get("/c/:slug", async (req, res) => {
   const cards = items.map((p) => tile(`/p/${p.id}`, thumbOf(p.imageUrl), p.title, p.status === "sold" ? "Sold" : ch.kind !== "homes" && p.priceCents == null ? "Not for sale" : money(p.priceCents), p.status, p.title, p.id)).join("");
   const hidden = ch.kind === "homes" && !(await homesOn()) ? `<div class="thanks">Only you can see this. Homes are off for everyone else until you turn them on in Admin.</div>` : "";
   res.send(page(`${ch.title} — Curators Row`, `
-    <header class="bare"><div class="ch-intro"><h1 class="line"><span>${esc(ch.title)}</span> <span class="soft">by <a class="by" href="${esc(curatorUrl)}">${esc(curator?.name ?? "")}</a></span></h1>
-    <p class="ch-desc">${ch.description ? `<span class="soft">${esc(ch.description)}</span> ` : ""}<button type="button" class="fw" data-pop data-follow-ch="${esc(ch.id)}" aria-controls="followPop" aria-expanded="false">Follow</button></p></div>
+    <header class="bare"><div class="ch-intro"><h1 class="line"><span>${esc(ch.title)}</span> <span class="soft">by <a class="by" href="${esc(curatorUrl)}">${esc(curator?.name ?? "")}</a></span> <button type="button" class="fw" data-pop data-follow-ch="${esc(ch.id)}" aria-controls="followPop" aria-expanded="false">Follow</button></h1>
+    ${ch.description ? `<p class="ch-desc"><span class="soft">${esc(ch.description)}</span></p>` : ""}</div>
       <div class="pop sheet" id="followPop" role="dialog" aria-modal="true" aria-label="Follow ${esc(ch.title)}" hidden>
         <button type="button" class="x" data-pop aria-controls="followPop">Not now</button>
         <div class="art">${lead ? `<img src="${esc(thumbOf(lead.imageUrl))}" alt="" loading="lazy">` : ""}</div>
