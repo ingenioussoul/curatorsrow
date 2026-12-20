@@ -7,6 +7,7 @@ export const user = pgTable("user", {
   email: text("email").notNull().unique(),
   emailVerified: boolean("email_verified").default(false).notNull(),
   image: text("image"),
+  inviteNote: text("invite_note"), // personal note from the admin, shown on the invitee's welcome page
   handle: text("handle").unique(), // web address of the curator page: /curator/<handle>, set the first time it is linked
   bio: text("bio"), // a few lines about the curator, shown at the top of their channels
   createdAt: timestamp("created_at").defaultNow().notNull(),

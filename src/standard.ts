@@ -24,12 +24,17 @@ export const standardPage = () => `
   <div class="std-end"><p>These are the questions behind every piece and every home chosen.</p><p>This is recognition, by feeling.</p></div>`;
 
 // The page an invite link opens: who we are, why they were asked, and how it works, before they step in.
-export const welcomePage = (form: string) => `
-  <header><div><h1>You were chosen</h1><p>An invitation to Curators Row</p></div></header>
+const escHtml = (t: string) => t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+// who: the invitee's first name and the note written for them, when known.
+export const welcomePage = (form: string, who?: { first: string; note: string | null; from: string }) => `
+  <header><div><h1>You were chosen</h1><p>${who ? `An invitation for ${escHtml(who.first)}` : "An invitation to Curators Row"}</p></div></header>
   <div class="prose wel">
     <p>Curators Row is a small, invite-only place for pieces and homes that are worth keeping. There is no public sign-up. Every person here was asked in by name.</p>
     <h2>Why you</h2>
-    <p>You were invited because of your eye. The things you choose, and the way you live with them, already meet the standard we hold here. We would rather have a few people with real taste than a crowded room.</p>
+    ${who?.note
+      ? `<p class="wel-note-from">${escHtml(who.note).replace(/\n/g, "<br>")}</p><p class="wel-sign">${escHtml(who.from)}</p>`
+      : `<p>You were invited because of your eye. The things you choose, and the way you live with them, already meet the standard we hold here. We would rather have a few people with real taste than a crowded room.</p>`}
     <h2>The standard</h2>
     <p>A feeling only matters if it survives contact with something real. Every piece and every home is held up to five questions first.</p>
     <ol class="std">${QUESTIONS.map((q, i) => `<li><span>${NUMERALS[i]}</span><q>${q}</q></li>`).join("")}</ol>
@@ -40,6 +45,8 @@ export const welcomePage = (form: string) => `
   </div>
   <style>
     .wel h2{margin-top:30px}
+    .prose .wel-note-from{font-style:italic}
+    .prose .wel-sign{color:var(--muted);font-size:14px}
     .wel .std{list-style:none;margin:14px 0 0;padding:0;border-top:1px solid var(--line)}
     .wel .std li{display:grid;grid-template-columns:48px 1fr;align-items:baseline;padding:14px 0;border-bottom:1px solid var(--line);margin:0}
     .wel .std span{font-size:14px;color:var(--olive-d);letter-spacing:.12em}
