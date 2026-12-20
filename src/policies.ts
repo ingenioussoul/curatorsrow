@@ -88,7 +88,7 @@ const terms = doc("terms", "Terms",
     <li><b>Your pieces.</b> You must own, or have the right to sell, every piece you list. Photos and descriptions must be accurate and your own, and you must not list counterfeit, stolen, illegal or recalled items.</li>
     <li><b>Your content.</b> You keep ownership of your photos and text. You give us permission to display them on Curators Row and in our emails so we can sell your pieces.</li>
     <li><b>Payouts.</b> Payments are processed by Stripe. To be paid you must create a Stripe account through Curators Row and accept Stripe's Connected Account Agreement.</li>
-    <li><b>Our fee.</b> We keep 25% of each sale, calculated on the piece price plus shipping. The rest goes to your Stripe account. There is no sign-up or listing fee.</li>
+    <li><b>Our fee.</b> We keep 25% of each sale, calculated on the piece price only. You keep all of the shipping charge, and the rest goes to your Stripe account. There is no sign-up or listing fee.</li>
     <li><b>Shipping.</b> You ship each sold piece promptly and carefully, at your own cost covered by the shipping price you set. Add tracking when you mark it shipped. You are responsible for packing it well.</li>
     <li><b>Refunds and disputes.</b> If a buyer is refunded or disputes a payment, we refund the buyer first. If the problem was caused by the curator, for example a piece that was damaged by poor packing, never shipped, or not as described, we may recover that amount, or part of it, from your payout or Stripe balance. If it wasn't your fault, we may cover the cost ourselves.</li>
     <li><b>Taxes.</b> You are responsible for the taxes on your sales. Stripe may report your earnings as the law requires.</li>
