@@ -86,12 +86,6 @@ app.post("/api/welcome", needAdmin, async (req, res) => {
   res.json({ ok: true });
 });
 
-app.post("/api/curators/:id/note", needAdmin, async (req, res) => {
-  const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 1000) : "";
-  await db.update(user).set({ inviteNote: note || null }).where(eq(user.id, req.params.id));
-  res.json({ ok: true });
-});
-
 app.post("/api/invites", needAdmin, async (req, res) => {
   const body = z.object({ email: z.email(), name: z.string().min(1), via: z.enum(["email", "text"]).optional(), note: z.string().trim().max(1000).optional() }).parse(req.body);
   const email = body.email.toLowerCase();
@@ -1181,8 +1175,7 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
     return `<div class="cur"><div class="cur-head"><div><h2>${esc(r.name)}</h2><small>${r.id === u.id ? "You · " : ""}${esc(r.email)} · ${r.lastSeen ? `last in ${fmt(r.lastSeen)}` : "invite not opened yet"}</small></div>
       ${r.id === u.id ? "" : `<button class="resend ghost" data-name="${esc(r.name)}" data-email="${esc(r.email)}">${r.lastSeen ? "Resend link" : "Resend invite"}</button>`}</div>
       ${tiles ? `<div class="minis">${tiles}</div>` : `<small>No channels yet.</small>`}
-      <details class="wel-edit"><summary>Welcome note</summary><textarea maxlength="1000" placeholder="Why you chose them. Shown on their welcome page.">${esc(r.note ?? "")}</textarea>
-        <div class="pair"><button type="button" class="note-save" data-id="${esc(r.id)}">Save note</button><a class="photo-pick" href="/welcome?u=${esc(r.id)}" target="_blank" rel="noopener">Preview ↗</a></div><small class="note-out"></small></details></div>`;
+      <a class="preview" href="/welcome?u=${esc(r.id)}" target="_blank" rel="noopener">Preview welcome page ↗</a></div>`;
   }).join("");
 
   const callJs = `
@@ -1241,12 +1234,6 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
       o.textContent = ok ? 'Saved.' : (j.error || 'Failed');
     });
     // Save a curator's welcome note in place.
-    document.querySelectorAll('.note-save').forEach((b) => b.addEventListener('click', async () => {
-      const box = b.closest('details'), o = box.querySelector('.note-out');
-      o.textContent = 'Saving…';
-      const { ok, j } = await call('POST', '/api/curators/' + b.dataset.id + '/note', { note: box.querySelector('textarea').value });
-      o.textContent = ok ? 'Saved.' : (j.error || 'Failed');
-    }));
     document.querySelectorAll('.resend').forEach((b) => b.addEventListener('click', () => invite(b.dataset.name, b.dataset.email)));
     </script>`));
 
