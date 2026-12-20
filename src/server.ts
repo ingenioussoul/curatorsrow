@@ -7,7 +7,7 @@ import { z } from "zod";
 import QRCode from "qrcode";
 import { auth, linkCatchers } from "./auth.js";
 import { db } from "./db/index.js";
-import { channels, followers, inquiries, orders, payoutAccounts, pieces, session, settings, user } from "./db/schema.js";
+import { channels, followers, inquiries, orders, payoutAccounts, pieces, session, settings, user, verification } from "./db/schema.js";
 import { mailDiagnostics, sendMail } from "./mail.js";
 import { setupDatabase } from "./setup.js";
 import { runDigest, startDigestScheduler } from "./digest.js";
@@ -75,9 +75,10 @@ const tooManyFollows = limiter(10); // follow confirmations sent
 
 // --- Invites (admin only) ---
 app.post("/api/invites", needAdmin, async (req, res) => {
-  const body = z.object({ email: z.email(), name: z.string().min(1), via: z.enum(["email", "text"]).optional() }).parse(req.body);
+  const body = z.object({ email: z.email(), name: z.string().min(1), via: z.enum(["email", "text"]).optional(), note: z.string().trim().max(1000).optional() }).parse(req.body);
   const email = body.email.toLowerCase();
-  await db.insert(user).values({ id: randomUUID(), name: body.name, email, emailVerified: false }).onConflictDoNothing();
+  await db.insert(user).values({ id: randomUUID(), name: body.name, email, emailVerified: false, inviteNote: body.note || null }).onConflictDoNothing();
+  if (body.note) await db.update(user).set({ inviteNote: body.note }).where(eq(user.email, email));
   // "text": keep the link and hand it back, so the admin texts it from their own phone.
   let link: string | undefined;
   if (body.via === "text") linkCatchers.set(email, (url) => { link = url; });
@@ -1056,12 +1057,21 @@ const signinUrl = (req: express.Request, next: string) =>
 // The emailed link opens this page, and only the tap on its button uses the
 // one-time token. Email link-checkers that open links ahead of the reader
 // would otherwise use it up, and the real tap would then fail.
-app.get("/signin/open", (req, res) => {
+app.get("/signin/open", async (req, res) => {
   const token = typeof req.query.token === "string" ? req.query.token : "";
   if (!/^[A-Za-z0-9_-]{8,200}$/.test(token)) return void res.redirect("/signin?error=INVALID_TOKEN");
   const form = (label: string) => `<form method="get" action="/api/auth/magic-link/verify"><input type="hidden" name="token" value="${esc(token)}"><input type="hidden" name="callbackURL" value="${esc(safeNext(req.query.next))}"><button>${label}</button></form>`;
   // First sign-in from an invite gets the welcome; everyone after that, the short page.
-  if (req.query.welcome === "1") return void res.set("X-Robots-Tag", "noindex").send(page("Welcome — Curators Row", welcomePage(form("Accept and step in"))));
+  if (req.query.welcome === "1") {
+    // Find who the invite is for, to greet them and show the note written for them. The token is not used up here.
+    let who: { name: string; note: string | null } | undefined;
+    try {
+      const [v] = await db.select({ value: verification.value }).from(verification).where(eq(verification.identifier, `magic-link:${token}`));
+      const email = v ? (JSON.parse(v.value) as { email?: string }).email : undefined;
+      if (email) [who] = await db.select({ name: user.name, note: user.inviteNote }).from(user).where(eq(user.email, email.toLowerCase()));
+    } catch { /* fall back to the general welcome */ }
+    return void res.set("X-Robots-Tag", "noindex").send(page("Welcome — Curators Row", welcomePage(form("Accept and step in"), who && { first: who.name.split(" ")[0], note: who.note, from: HOST })));
+  }
   res.set("X-Robots-Tag", "noindex").send(page("Sign in — Curators Row", `
     <header><div><h1>Welcome back</h1><p>Tap below to finish signing in on this device.</p></div></header>
     <div class="msg">${form("Open Curators Row")}</div>`));
@@ -1153,15 +1163,15 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
   if (onCurators) return void res.send(page("Curators — Curators Row", `
     <header style="padding:14px 0 12px"><small><a href="/admin">Admin</a> · Curators</small></header>
     <div class="msg"><h1>Curators</h1><p class="sub">${curSub}</p>
-      <form id="inv" class="stack"><input name="name" placeholder="Name" required><input type="tel" name="phone" placeholder="Mobile"><input type="email" name="email" placeholder="Email (how they sign in)" required><div class="pair"><button>Text invite</button><button type="button" id="sendInv" class="ghost">Send invite</button></div></form>
+      <form id="inv" class="stack"><input name="name" placeholder="Name" required><input type="tel" name="phone" placeholder="Mobile"><input type="email" name="email" placeholder="Email (how they sign in)" required><textarea name="note" maxlength="1000" placeholder="A personal note: why you chose them (shown on their welcome page)"></textarea><div class="pair"><button>Text invite</button><button type="button" id="sendInv" class="ghost">Send invite</button></div></form>
       <p id="out"></p></div>
     <div class="curs" id="curs">${list || `<div class="cur"><small>No curators yet.</small></div>`}</div>
     <script>
     ${callJs}
     const out = document.getElementById('out');
-    async function invite(name, email) {
+    async function invite(name, email, note) {
       out.textContent = 'Sending…';
-      const { ok, j } = await call('POST', '/api/invites', { name, email });
+      const { ok, j } = await call('POST', '/api/invites', { name, email, note: note || undefined });
       out.textContent = ok ? 'Invite sent to ' + j.invited : (j.error || 'Failed');
       return ok;
     }
@@ -1170,7 +1180,7 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
       const form = document.getElementById('inv');
       if (!form.reportValidity()) return;
       const f = new FormData(form);
-      if (await invite(f.get('name'), f.get('email'))) setTimeout(() => location.reload(), 900);
+      if (await invite(f.get('name'), f.get('email'), f.get('note'))) setTimeout(() => location.reload(), 900);
     });
     // Text invite: make the link, then open Messages with the note written and the number filled in.
     // It sends from your own phone; the link works for 7 days.
@@ -1181,7 +1191,7 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
       const name = String(f.get('name')).trim(), phone = String(f.get('phone')).replace(/[^0-9+]/g, '');
       if (!phone) { out.textContent = 'Add a mobile number to text the invite.'; form.phone.focus(); return; }
       out.textContent = 'Making the link…';
-      const { ok, j } = await call('POST', '/api/invites', { name, email: f.get('email'), via: 'text' });
+      const { ok, j } = await call('POST', '/api/invites', { name, email: f.get('email'), via: 'text', note: f.get('note') || undefined });
       if (!ok || !j.link) { out.textContent = j.error || 'Failed'; return; }
       const first = name.split(/\\s+/)[0];
       const note = 'Hi ' + first + ", it's Christopher. I'd love to have you curating on Curators Row. Here's your invite. Tap it on your phone and you're in, no password: " + j.link + ' (It works for 7 days.) One small thing: add hello@curatorsrow.com to your contacts, so the email telling you a piece has sold reaches your inbox.';

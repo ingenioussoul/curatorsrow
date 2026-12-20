@@ -92,6 +92,13 @@
       "when": 1797660000000,
       "tag": "0012_curator_handle",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797670000000,
+      "tag": "0013_invite_note",
+      "breakpoints": true
     }
   ]
 }
