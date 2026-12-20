@@ -1193,7 +1193,6 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
 
   const wc = await welcomeCopy();
   if (onCurators) return void res.send(page("Curators — Curators Row", `
-    <header style="padding:14px 0 12px"><small><a href="/admin">Admin</a> · Curators</small></header>
     <div class="msg"><h1>Curators</h1><p class="sub">${curSub}</p>
       <form id="inv" class="stack"><input name="name" placeholder="Name" required><input type="tel" name="phone" placeholder="Mobile (to text the invite)"><input type="email" name="email" placeholder="Email (how they sign in)" required><textarea name="note" maxlength="1000" placeholder="A personal note: why you chose them (shown on their welcome page)"></textarea><div class="pair"><button>Invite</button><button type="button" id="welBtn" class="ghost" aria-controls="welBox" aria-expanded="false">Edit note</button></div></form>
       <p id="out"></p></div>
