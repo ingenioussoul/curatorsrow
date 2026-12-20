@@ -124,6 +124,8 @@ SHIP TO
 
 Buyer: [Buyer email]. Reply to this email to reach them.
 
+Need a shipper? For local pieces, Lugg picks up and delivers across Dallas–Fort Worth. For art, antiques or anything fragile, email [support email] and we'll connect you with an insured mover we trust.
+
 **Footer:** This sale was processed through Curators Row and Stripe. Your payout details are in your Stripe dashboard.
 
 ---
