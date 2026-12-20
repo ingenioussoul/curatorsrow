@@ -1384,7 +1384,7 @@ app.get("/", async (req, res) => {
     cards.push(tile(`/c/${c.slug}`, thumbOf(cover.imageUrl), c.title, `by ${c.curator} · ${ps.length} ${c.kind === "homes" ? "home" : "piece"}${ps.length === 1 ? "" : "s"}`, "", ""));
   }
   res.send(page("Curators Row", `<header class="intro bare"><h1 class="sr">Collected channels</h1><p>Considered homes, furnishings and lighting.</p></header>
-    ${wall(cards.join(""))}`));
+    ${cards.length ? wall(cards.join("")) : `<div class="intro bare" style="padding-top:28px"><p style="color:var(--muted)">New pieces are on their way.</p></div>`}`));
 });
 
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
