@@ -387,7 +387,7 @@ app.get("/me", async (req, res) => {
     <header><div><h1>Studio</h1><p>${esc(u.email)}</p></div></header>
     <div id="payoutsTop"></div>
     <div class="msg"><h1>About you</h1><p>Shown on <a class="me-link" href="${esc(await curatorPath(u.id))}">your curator page</a>, which links from every channel you publish.</p>
-      <div class="about me-about"><span id="avatarSlot"></span><label class="photo-pick" id="photoPick" hidden><input type="file" accept="image/*" id="photoInput" class="sr"><span>Change photo</span></label><a href="#" class="photo-pick" id="photoAdjust" hidden>Adjust</a></div>
+      <div class="about me-about"><span id="avatarSlot"></span><label class="photo-pick" id="photoPick" hidden><input type="file" accept="image/*" id="photoInput" class="sr"><span>Change photo</span></label><a href="#" class="photo-pick" id="photoAdjust" hidden>Edit</a></div>
       <div id="photoEdit" class="photo-edit" hidden></div>
       <form id="nameForm" class="stack"><input id="nameInput" required maxlength="80" placeholder="Your name">
         <textarea id="bioInput" maxlength="400" placeholder="A few lines about you: what you collect, where you're based, what draws you to a piece."></textarea><button>Save</button></form><p id="nameOut"></p></div>
@@ -671,8 +671,10 @@ app.get("/me", async (req, res) => {
       const slot = document.getElementById('avatarSlot');
       slot.replaceChildren(me.image ? h('img', { class: 'avatar', src: thumb(me.image), alt: '' })
         : h('span', { class: 'avatar', 'aria-hidden': 'true' }, (me.name || '?').trim().charAt(0).toUpperCase()));
-      document.querySelector('#photoPick span').textContent = me.image ? 'Change photo' : 'Add a photo';
-      document.getElementById('photoAdjust').hidden = !me.image || document.getElementById('photoPick').hidden;
+      // One control: "Add a photo" until there is one, then "Edit", which opens the editor (with a way to choose another photo).
+      const ready = me.storageReady;
+      document.getElementById('photoPick').hidden = !ready || !!me.image;
+      document.getElementById('photoAdjust').hidden = !ready || !me.image;
     }
     async function uploadPhoto(photo) {
       const out = document.getElementById('nameOut'); out.textContent = 'Saving your photo…';
@@ -719,7 +721,7 @@ app.get("/me", async (req, res) => {
         box.replaceChildren(frame, h('div', { class: 'pe-side' },
           h('p', {}, 'Drag to move. Slide left for more room around you.'),
           h('label', { class: 'pe-zoom' }, h('span', {}, 'Zoom'), zoom),
-          h('div', { class: 'pe-act' }, save, cancel)));
+          h('div', { class: 'pe-act' }, save, h('a', { href: '#', onclick: (e) => { e.preventDefault(); document.getElementById('photoInput').click(); } }, 'Choose another photo'), cancel)));
         box.hidden = false; draw();
       };
       img.src = src;
@@ -736,7 +738,6 @@ app.get("/me", async (req, res) => {
       document.getElementById('nameInput').value = me.name;
       document.getElementById('bioInput').value = me.bio || '';
       showAvatar(me);
-      document.getElementById('photoPick').hidden = !me.storageReady; showAvatar(me);
       renderPayouts(me);
       document.getElementById('chKind').hidden = !me.isAdmin;
       const root = document.getElementById('channels'); root.replaceChildren();
