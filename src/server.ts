@@ -1235,54 +1235,13 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
     document.querySelectorAll('.resend').forEach((b) => b.addEventListener('click', () => invite(b.dataset.name, b.dataset.email)));
     </script>`));
 
-  const homes = await homesOn();
-  const homeChs = await db.select({ n: sql<number>`count(*)::int` }).from(channels).where(eq(channels.kind, "homes"));
-  const homesSub = homes ? "On. Homes channels are public, with an inquiry form on each home." : "Off. Homes channels and listings are hidden from everyone but you.";
   res.send(page("Admin — Curators Row", `
     <header style="padding:14px 0 12px"><small>Admin · signed in as ${esc(u.email)}</small></header>
     <div class="msg" id="inquiries"><h1>Inquiries</h1><p class="sub">Send an invitation and the piece is held for that buyer for 48 hours, at its listed price.</p><div id="iqs"></div></div>
     <div class="msg" id="sales-sec" style="border-top:1px solid var(--line)"><h1>Sales</h1><p class="sub">${salesSub}</p><p style="font-size:14px">Every order across curators. Refund all or part; it always goes back to the buyer.</p><div id="sales"></div></div>
-    <div class="msg" style="border-top:1px solid var(--line)"><h1>Homes</h1><p class="sub">${homesSub}</p>
-      <p style="font-size:14px;max-width:60ch">${pl(homeChs[0].n, "homes channel")}. Create them from <a href="/me">Studio</a>. Every home inquiry comes to you, with a link to place the referral with ${esc(BROKERAGE)}</p>
-      <div class="acts left" style="margin-top:12px"><button id="homesBtn" class="${homes ? "ghost" : ""}" data-on="${homes ? "1" : ""}">${homes ? "Turn off homes" : "Turn on homes"}</button></div><p id="homesOut"></p></div>
-    <details class="tools" id="tools"><summary>Testing tools${stripeTestMode ? " · sandbox only" : ""}</summary>
-      <div class="acts left"><button id="digest" class="ghost">Send follower digest now</button><button id="sampleAdd" class="ghost">Add sample data</button><button id="sampleDel" class="ghost">Remove sample data</button><button id="ordDel" class="ghost" hidden>Clear test orders</button></div>
-      <p id="tout"></p><small id="sampleInfo"></small></details>
     <script>
     ${CLIENT_JS}
-    const tout = document.getElementById('tout');
     ${callJs}
-    document.getElementById('homesBtn').addEventListener('click', async (e) => {
-      const on = !e.target.dataset.on;
-      if (!confirm(on ? 'Turn on homes? Your homes channels become public.' : 'Turn off homes? Homes channels are hidden again from everyone but you.')) return;
-      const { ok, j } = await call('POST', '/api/admin/homes', { on });
-      if (ok) location.reload(); else document.getElementById('homesOut').textContent = j.error || 'Failed';
-    });
-    async function sampleInfo() {
-      const { j } = await call('GET', '/api/admin/sample');
-      document.getElementById('sampleInfo').textContent = j.curators ? 'Sample data is on: ' + j.curators + ' curators, ' + j.channels + ' channels, ' + j.pieces + ' pieces.' : 'No sample data loaded.';
-    }
-    if (document.getElementById('tools')) { sampleInfo();
-    (async () => {
-      const { j } = await call('GET', '/api/admin/test-orders');
-      if (j.testMode) { const b = document.getElementById('ordDel'); b.hidden = false; b.textContent = 'Clear test orders (' + j.orders + ')'; }
-    })();
-    document.getElementById('ordDel').addEventListener('click', async () => {
-      if (!confirm('Delete every order and put sold pieces back on sale? This only works with Stripe sandbox keys. Money already moved in Stripe is not changed.')) return;
-      const { ok, j } = await call('DELETE', '/api/admin/test-orders');
-      tout.textContent = ok ? 'Cleared ' + j.orders + ' orders and relisted ' + j.relisted + ' pieces.' : (j.error || 'Failed');
-      const r = await call('GET', '/api/admin/test-orders'); document.getElementById('ordDel').textContent = 'Clear test orders (' + r.j.orders + ')';
-    });
-    document.getElementById('sampleAdd').addEventListener('click', async () => {
-      tout.textContent = 'Adding… removing the backgrounds takes about a minute.'; const { ok, j } = await call('POST', '/api/admin/sample');
-      tout.textContent = ok ? (j.added ? 'Added ' + j.added + ' sample pieces. Open the home page to browse them.' : 'Sample data is already there.') : (j.error || 'Failed'); sampleInfo();
-    });
-    document.getElementById('sampleDel').addEventListener('click', async () => {
-      if (!confirm('Remove all sample curators, channels and pieces? Your real ones are not touched.')) return;
-      const { ok, j } = await call('DELETE', '/api/admin/sample');
-      tout.textContent = ok ? 'Removed ' + j.pieces + ' sample pieces.' : (j.error || 'Failed'); sampleInfo();
-    });
-    }
 
     function refundPanel(o, slot) {
       const total = o.itemCents + o.shippingCents, left = total - (o.refundedCents || 0), name = 'mode' + o.id;
@@ -1381,10 +1340,6 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
       }
     }
     loadInquiries();
-    document.getElementById('digest').addEventListener('click', async () => {
-      tout.textContent = 'Sending…'; const { ok, j } = await call('POST', '/api/admin/digest');
-      tout.textContent = ok ? 'Digest: ' + j.pieces + ' new piece(s) in ' + j.channels + ' channel(s), ' + j.emails + ' email(s) sent' + (j.failed ? ', ' + j.failed + ' failed' : '') + '.' : (j.error || 'Failed');
-    });
     </script>`));
 });
 
