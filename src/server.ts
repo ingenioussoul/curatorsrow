@@ -74,6 +74,12 @@ const tooManyAsks = limiter(5); // piece and home inquiries
 const tooManyFollows = limiter(10); // follow confirmations sent
 
 // --- Invites (admin only) ---
+app.post("/api/curators/:id/note", needAdmin, async (req, res) => {
+  const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 1000) : "";
+  await db.update(user).set({ inviteNote: note || null }).where(eq(user.id, req.params.id));
+  res.json({ ok: true });
+});
+
 app.post("/api/invites", needAdmin, async (req, res) => {
   const body = z.object({ email: z.email(), name: z.string().min(1), via: z.enum(["email", "text"]).optional(), note: z.string().trim().max(1000).optional() }).parse(req.body);
   const email = body.email.toLowerCase();
@@ -1078,7 +1084,18 @@ app.get("/signin/open", async (req, res) => {
 });
 
 // Preview of the invite welcome, with no token, so it can be seen without a new invite.
-app.get("/welcome", (_req, res) => void res.set("X-Robots-Tag", "noindex").send(page("Welcome — Curators Row", welcomePage(`<a href="/signin"><button type="button">Accept and step in</button></a>`))));
+app.get("/welcome", async (req, res) => {
+  // An admin can preview a given curator's welcome, with their note, by ?u=<id>.
+  let who: { first: string; note: string | null; from: string } | undefined;
+  const id = typeof req.query.u === "string" ? req.query.u : "";
+  if (id) {
+    if (isAdminUser(await getUser(req).catch(() => null))) {
+      const [r] = await db.select({ name: user.name, note: user.inviteNote }).from(user).where(eq(user.id, id));
+      if (r) who = { first: r.name.split(" ")[0], note: r.note, from: HOST };
+    }
+  }
+  res.set("X-Robots-Tag", "noindex").send(page("Welcome — Curators Row", welcomePage(`<a href="/signin"><button type="button">Accept and step in</button></a>`, who)));
+});
 
 app.get("/signin", (req, res) => {
   const next = safeNext(req.query.next);
@@ -1108,7 +1125,7 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
     return void res.status(403).send(page("Not allowed", `<div class="msg">This account isn't an admin.</div>`));
 
   const rows = await db.select({
-    id: user.id, name: user.name, email: user.email, createdAt: user.createdAt,
+    id: user.id, name: user.name, email: user.email, createdAt: user.createdAt, note: user.inviteNote,
     lastSeen: sql<Date | null>`max(${session.createdAt})`,
     channels: sql<number>`(select count(*)::int from ${channels} where ${channels.curatorId} = ${user.id})`,
   }).from(user).leftJoin(session, eq(session.userId, user.id)).where(sql`${user.email} not like ${"%@" + SAMPLE_DOMAIN}`).groupBy(user.id).orderBy(desc(user.createdAt));
@@ -1151,7 +1168,9 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
     const tiles = mine.map((c) => `<a class="mini" href="/c/${esc(c.slug)}">${c.cover ? `<img src="${esc(thumbOf(c.cover))}" alt="" loading="lazy">` : `<i></i>`}<b>${esc(c.title)}</b><span>${c.n} piece${c.n === 1 ? "" : "s"}</span></a>`).join("");
     return `<div class="cur"><div class="cur-head"><div><h2>${esc(r.name)}</h2><small>${r.id === u.id ? "You · " : ""}${esc(r.email)} · ${r.lastSeen ? `last in ${fmt(r.lastSeen)}` : "invite not opened yet"}</small></div>
       ${r.id === u.id ? "" : `<button class="resend ghost" data-name="${esc(r.name)}" data-email="${esc(r.email)}">${r.lastSeen ? "Resend link" : "Resend invite"}</button>`}</div>
-      ${tiles ? `<div class="minis">${tiles}</div>` : `<small>No channels yet.</small>`}</div>`;
+      ${tiles ? `<div class="minis">${tiles}</div>` : `<small>No channels yet.</small>`}
+      <details class="wel-edit"><summary>Welcome note</summary><textarea maxlength="1000" placeholder="Why you chose them. Shown on their welcome page.">${esc(r.note ?? "")}</textarea>
+        <div class="pair"><button type="button" class="note-save" data-id="${esc(r.id)}">Save note</button><a class="photo-pick" href="/welcome?u=${esc(r.id)}" target="_blank" rel="noopener">Preview ↗</a></div><small class="note-out"></small></details></div>`;
   }).join("");
 
   const callJs = `
@@ -1199,6 +1218,13 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
       location.href = 'sms:' + phone + sep + 'body=' + encodeURIComponent(note);
       out.textContent = 'Messages should open with the invite ready. Send it from there.';
     });
+    // Save a curator's welcome note in place.
+    document.querySelectorAll('.note-save').forEach((b) => b.addEventListener('click', async () => {
+      const box = b.closest('details'), o = box.querySelector('.note-out');
+      o.textContent = 'Saving…';
+      const { ok, j } = await call('POST', '/api/curators/' + b.dataset.id + '/note', { note: box.querySelector('textarea').value });
+      o.textContent = ok ? 'Saved.' : (j.error || 'Failed');
+    }));
     document.querySelectorAll('.resend').forEach((b) => b.addEventListener('click', () => invite(b.dataset.name, b.dataset.email)));
     </script>`));
 
