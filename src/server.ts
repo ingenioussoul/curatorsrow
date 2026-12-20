@@ -310,6 +310,8 @@ app.get("/api/session", async (req, res) => {
 
 app.get("/api/me", needCurator, async (_req, res) => {
   const u = res.locals.user;
+  // the session object leaves out bio, so read it from the table
+  const [row] = await db.select({ bio: user.bio }).from(user).where(eq(user.id, u.id));
   const chs = await db.select().from(channels).where(eq(channels.curatorId, u.id)).orderBy(desc(channels.createdAt));
   const out = [];
   for (const c of chs) {
@@ -318,7 +320,7 @@ app.get("/api/me", needCurator, async (_req, res) => {
     out.push({ ...c, pieces: ps, followers: fc?.n ?? 0 });
   }
   const payouts = await payoutStatus(u.id);
-  res.json({ id: u.id, name: u.name, email: u.email, image: u.image ?? null, bio: u.bio ?? "", payouts, feePercent: FEE_PERCENT, isAdmin: ADMINS.includes(u.email.toLowerCase()), homesOn: await homesOn(), storageReady, channels: out });
+  res.json({ id: u.id, name: u.name, email: u.email, image: u.image ?? null, bio: row?.bio ?? "", payouts, feePercent: FEE_PERCENT, isAdmin: ADMINS.includes(u.email.toLowerCase()), homesOn: await homesOn(), storageReady, channels: out });
 });
 
 app.patch("/api/me", needCurator, async (req, res) => {
