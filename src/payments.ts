@@ -135,14 +135,23 @@ export const paymentsRouter = (getUser: GetUser, isAdmin: (email: string) => boo
       salesSub = `${money(t.monthCents)} this month${t.toShip ? ` · <b class="due">${t.toShip} order${t.toShip === 1 ? "" : "s"} to ship</b>` : ""}`;
     }
     res.send(page("Orders — Curators Row", `
-      <header><div><h1>Orders</h1><p>What you've sold, and what still needs shipping.</p></div></header>
-      <div id="orders"></div>
-      ${admin ? `    <div class="msg" id="sales-sec" style="border-top:1px solid var(--line)"><h2>All sales</h2><p class="sub">${salesSub}</p><p style="font-size:14px">Every order across curators. Refund all or part; it always goes back to the buyer.</p><div id="sales"></div></div>
+      <header><div><h1>Orders</h1><p>${admin ? "Every sale across curators, yours included. Ship your own; refund any." : "What you've sold, and what still needs shipping."}</p></div></header>
+      ${admin ? "" : `<div id="orders"></div>`}
+      ${admin ? `    <div class="msg" id="sales-sec"><h2>All sales</h2><p class="sub">${salesSub}</p><p style="font-size:14px">Refund all or part; it always goes back to the buyer.</p><div id="sales"></div></div>
       <script>
       async function call(method, url, body) {
         const r = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
         return { ok: r.ok, j: await r.json().catch(() => ({})) };
       }
+    const ME = ${JSON.stringify(u.id)};
+    function shipPanel(o, slot) {
+      const t = h('input', { placeholder: 'Tracking number (optional)', maxlength: '200' }), msg = h('small', {});
+      const go = h('button', { onclick: async () => {
+        go.disabled = true; msg.textContent = 'Saving…';
+        try { await ship(o.id, t.value); loadSales(); } catch (err) { msg.textContent = err.message; go.disabled = false; }
+      } }, 'Confirm shipped');
+      slot.replaceChildren(h('div', { class: 'refund' }, t, h('div', { class: 'acts left' }, go, h('button', { class: 'ghost', onclick: () => slot.replaceChildren() }, 'Cancel')), msg));
+    }
     function refundPanel(o, slot) {
       const total = o.itemCents + o.shippingCents, left = total - (o.refundedCents || 0), name = 'mode' + o.id;
       const absorb = h('input', { type: 'radio', name, value: 'absorb', checked: '' });
@@ -179,8 +188,11 @@ export const paymentsRouter = (getUser: GetUser, isAdmin: (email: string) => boo
         const how = o.refundMode === 'recover' ? ' (recovered from curator)' : ' (absorbed)';
         const status = o.status === 'refunded' ? 'Refunded ' + day(o.refundedAt) + how : (o.refundedCents ? 'Partly refunded ' + money(o.refundedCents) + how + ', ' + (o.shippedAt ? 'shipped' : 'not shipped') : (o.shippedAt ? 'Shipped' : 'Paid, not shipped'));
         root.append(h('div', { class: 'sale' },
-          h('div', {}, h('b', {}, o.title), h('small', {}, day(o.paidAt) + ' · ' + o.curator + ' to ' + (o.buyerEmail || 'buyer')), h('small', {}, money(total) + ' · ' + status)),
-          o.status === 'paid' ? h('button', { class: 'ghost', onclick: () => refundPanel(o, slot) }, 'Refund') : null, slot));
+          h('div', {}, h('b', {}, o.title), h('small', {}, day(o.paidAt) + ' · ' + (o.curatorId === ME ? 'You' : o.curator) + ' to ' + (o.buyerEmail || 'buyer')), h('small', {}, money(total) + ' · ' + status),
+            o.curatorId === ME && o.shipTo && !o.shippedAt && o.status === 'paid' ? h('div', { class: 'addr' }, o.shipTo) : null),
+          h('div', { class: 'acts left' },
+            o.curatorId === ME && o.status === 'paid' && !o.shippedAt ? h('button', { onclick: () => shipPanel(o, slot) }, 'Mark shipped') : null,
+            o.status === 'paid' ? h('button', { class: 'ghost', onclick: () => refundPanel(o, slot) }, 'Refund') : null), slot));
       }
     }
     loadSales();
@@ -232,7 +244,7 @@ export const paymentsRouter = (getUser: GetUser, isAdmin: (email: string) => boo
         if (done.length) root.append(h('div', { class: 'sec' }, 'Shipped'), ...done.map(card));
         if (refunded.length) root.append(h('div', { class: 'sec' }, 'Refunded'), ...refunded.map(card));
       }
-      load();
+      if (document.getElementById('orders')) load();
       </script>`));
   });
 
@@ -241,7 +253,7 @@ export const paymentsRouter = (getUser: GetUser, isAdmin: (email: string) => boo
     const u = await getUser(req);
     if (!u || !isAdmin(u.email)) return void res.status(403).json({ error: "Admins only" });
     const rows = await db.select({
-      id: orders.id, pieceId: orders.pieceId, title: orders.pieceTitle, buyerEmail: orders.buyerEmail, curator: user.name,
+      id: orders.id, pieceId: orders.pieceId, title: orders.pieceTitle, buyerEmail: orders.buyerEmail, curator: user.name, curatorId: orders.curatorId, shipTo: orders.shipTo, tracking: orders.tracking,
       itemCents: orders.itemCents, shippingCents: orders.shippingCents, feeCents: orders.feeCents,
       status: orders.status, paidAt: orders.paidAt, shippedAt: orders.shippedAt, refundedAt: orders.refundedAt, refundMode: orders.refundMode, refundedCents: orders.refundedCents,
     }).from(orders).innerJoin(user, eq(user.id, orders.curatorId))
