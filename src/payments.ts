@@ -6,7 +6,7 @@ import { db } from "./db/index.js";
 import { channels, inquiries, orders, payoutAccounts, pieces, user } from "./db/schema.js";
 import { sendMail } from "./mail.js";
 import { BASE_URL } from "./config.js";
-const SUPPORT = process.env.SUPPORT_EMAIL ?? "hello@ingenioussoul.com";
+const SUPPORT = process.env.SUPPORT_EMAIL ?? "hello@curatorsrow.com";
 import { feeFor, stripe, stripeReady, webhookReady } from "./stripe.js";
 import { SAMPLE_DOMAIN } from "./sample.js";
 import { thumbOf } from "./storage.js";
