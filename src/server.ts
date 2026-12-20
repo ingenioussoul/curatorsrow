@@ -324,7 +324,7 @@ app.get("/api/me", needCurator, async (_req, res) => {
 });
 
 app.patch("/api/me", needCurator, async (req, res) => {
-  const b = z.object({ name: z.string().trim().min(1).max(80), bio: z.string().trim().max(400).optional() }).parse(req.body);
+  const b = z.object({ name: z.string().trim().min(1).max(80), bio: z.string().trim().max(160).optional() }).parse(req.body);
   const set = { name: b.name, ...(b.bio !== undefined ? { bio: b.bio || null } : {}) };
   await db.update(user).set(set).where(eq(user.id, res.locals.user.id));
   res.json(set);
@@ -405,7 +405,7 @@ app.get("/me", async (req, res) => {
       <div class="about me-about"><span id="avatarSlot"></span><label class="photo-pick" id="photoPick" hidden><input type="file" accept="image/*" id="photoInput" class="sr"><span>Change photo</span></label><a href="#" class="photo-pick" id="photoAdjust" hidden>Edit</a><a class="photo-pick" href="${esc(await curatorPath(u.id))}" target="_blank" rel="noopener">View page ↗</a></div>
       <div id="photoEdit" class="photo-edit" hidden></div>
       <form id="nameForm" class="stack"><input id="nameInput" required maxlength="80" placeholder="Your name">
-        <textarea id="bioInput" maxlength="400" placeholder="A few lines about you: what you collect, where you're based, what draws you to a piece."></textarea><button>Save</button></form><p id="nameOut"></p></div>
+        <textarea id="bioInput" maxlength="160" placeholder="A few lines about you: what you collect, where you're based, what draws you to a piece."></textarea><small id="bioCount"></small><button>Save</button></form><p id="nameOut"></p></div>
     <div class="msg" style="border-top:1px solid var(--line)"><h1>New channel</h1>
       <form id="chForm" class="stack"><input name="title" placeholder="Channel title, e.g. Walnut &amp; Brass" required>
         <input name="description" placeholder="One line about it (optional)">
@@ -748,10 +748,13 @@ app.get("/me", async (req, res) => {
     });
     document.getElementById('photoAdjust').addEventListener('click', (e) => { e.preventDefault(); if (ME.image) editPhoto(ME.image); });
 
+    const bioCount = () => { const v = document.getElementById('bioInput').value.length; document.getElementById('bioCount').textContent = v + ' / 160'; };
+    document.getElementById('bioInput').addEventListener('input', bioCount);
+
     async function render() {
       const me = await api('GET', '/api/me'); ME = me;
       document.getElementById('nameInput').value = me.name;
-      document.getElementById('bioInput').value = me.bio || '';
+      document.getElementById('bioInput').value = me.bio || ''; bioCount();
       showAvatar(me);
       renderPayouts(me);
       document.getElementById('chKind').hidden = !me.isAdmin;
