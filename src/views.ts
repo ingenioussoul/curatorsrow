@@ -83,7 +83,6 @@ header.bare{border-bottom:0}.wall-head{font:700 14px var(--sans);letter-spacing:
 .foot nav a{margin:0 0 0 20px;letter-spacing:0;color:var(--olive-d);text-decoration:none}.foot nav a:hover{color:var(--ink)}
 @media(pointer:coarse){input,button,select{min-height:40px}input,textarea,select{font-size:16px}button{font-size:14px}button.dots{width:40px;height:40px;min-height:0}button.dots{width:auto;padding:0 4px 0 10px}.menu-panel a{padding:11px 14px}summary{min-height:44px;display:flex;align-items:center}}
 #menuMore{display:contents}
-.me-cols>.msg+.msg{border-top:1px solid var(--line)}@media(min-width:900px){.me-cols{display:grid;grid-template-columns:minmax(0,440px) minmax(0,440px);justify-content:space-between;gap:56px;align-items:start}.me-cols>.msg+.msg{border-top:0}}
 @media(max-width:600px){.shell{padding:0 18px}.top{padding-top:16px;top:-8px}header{padding:20px 0 16px}header h1.line{font-size:20px}h1{font-size:20px}
 .follow-wrap,form.follow{width:100%}form.follow input{width:auto}.prow .acts{flex-basis:100%;justify-content:flex-start;margin-left:78px}
 header nav{flex-basis:100%}header nav a:first-child{margin-left:0}}
