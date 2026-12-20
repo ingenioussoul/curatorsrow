@@ -124,7 +124,7 @@ SHIP TO
 
 Buyer: [Buyer email]. Reply to this email to reach them.
 
-Need a shipper? For local pieces, Lugg picks up and delivers across Dallas–Fort Worth. For art, antiques or anything fragile, email [support email] and we'll connect you with an insured mover we trust.
+Need a shipper? For local pieces, Lugg picks up and delivers across Dallas–Fort Worth. For larger or fragile pieces, we work with The Art of Moving for furniture and JV Chandelier Services for chandeliers and lighting. Email [support email] and we'll connect you.
 
 **Footer:** This sale was processed through Curators Row and Stripe. Your payout details are in your Stripe dashboard.
 
