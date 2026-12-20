@@ -208,7 +208,7 @@ app.get("/curator/:handle", async (req, res) => {
   res.send(page(`${u.name} — Curators Row`, `
     <header class="bare"><div class="ch-intro"><h1 class="line"><span>${esc(u.name)}</span> <span class="soft">/ Curator${count}</span></h1>
     ${u.bio || u.image ? `<div class="about">${avatar(u.name, u.image)}${u.bio ? `<p>${esc(u.bio)}</p>` : ""}</div>` : ""}</div></header>
-    ${cards.length ? wall(cards.join("")) : `<div class="msg"><p>No channels yet.</p></div>`}`));
+    ${cards.length ? wall(cards.join("")) : ""}`));
 });
 
 app.get("/c/:slug", async (req, res) => {
