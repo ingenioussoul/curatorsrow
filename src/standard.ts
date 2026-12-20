@@ -26,21 +26,31 @@ export const standardPage = () => `
 // The page an invite link opens: who we are, why they were asked, and how it works, before they step in.
 const escHtml = (t: string) => t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
+// The welcome's words, editable from Admin · Curators. Paragraphs are split on blank lines.
+export const WELCOME_DEFAULT = {
+  title: "You were chosen",
+  intro: "Curators Row is a small, invite-only place for pieces and homes that are worth keeping. There is no public sign-up. Every person here was asked in by name.",
+  why: "You were invited because of your eye. The things you choose, and the way you live with them, already meet the standard we hold here. We would rather have a few people with real taste than a crowded room.",
+  standard: "A feeling only matters if it survives contact with something real. Every piece and every home is held up to five questions first.",
+  how: "You open your own channel and add the pieces you would stand behind. You don't have to sell anything. Many people simply show their collection, and that is just as welcome here.\n\nIf you do choose to sell a piece, buyers ask about it, we invite them to purchase, and you keep the larger share of each sale, paid straight to you. No listings by default, no noise.",
+};
+export type WelcomeCopy = typeof WELCOME_DEFAULT;
+const paras = (t: string) => t.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean).map((x) => `<p>${escHtml(x).replace(/\n/g, "<br>")}</p>`).join("");
+
 // who: the invitee's first name and the note written for them, when known.
-export const welcomePage = (form: string, who?: { first: string; note: string | null; from: string }) => `
-  <header><div><h1>You were chosen</h1><p>${who ? `An invitation for ${escHtml(who.first)}` : "An invitation to Curators Row"}</p></div></header>
+export const welcomePage = (form: string, who?: { first: string; note: string | null; from: string }, c: WelcomeCopy = WELCOME_DEFAULT) => `
+  <header><div><h1>${escHtml(c.title)}</h1><p>${who ? `An invitation for ${escHtml(who.first)}` : "An invitation to Curators Row"}</p></div></header>
   <div class="prose wel">
-    <p>Curators Row is a small, invite-only place for pieces and homes that are worth keeping. There is no public sign-up. Every person here was asked in by name.</p>
+    ${paras(c.intro)}
     <h2>Why you</h2>
     ${who?.note
       ? `<p class="wel-note-from">${escHtml(who.note).replace(/\n/g, "<br>")}</p><p class="wel-sign">${escHtml(who.from)}</p>`
-      : `<p>You were invited because of your eye. The things you choose, and the way you live with them, already meet the standard we hold here. We would rather have a few people with real taste than a crowded room.</p>`}
+      : paras(c.why)}
     <h2>The standard</h2>
-    <p>A feeling only matters if it survives contact with something real. Every piece and every home is held up to five questions first.</p>
+    ${paras(c.standard)}
     <ol class="std">${QUESTIONS.map((q, i) => `<li><span>${NUMERALS[i]}</span><q>${q}</q></li>`).join("")}</ol>
     <h2>How it works</h2>
-    <p>You open your own channel and add the pieces you would stand behind. You don't have to sell anything. Many people simply show their collection, and that is just as welcome here.</p>
-    <p>If you do choose to sell a piece, buyers ask about it, we invite them to purchase, and you keep the larger share of each sale, paid straight to you. No listings by default, no noise.</p>
+    ${paras(c.how)}
     <div class="wel-go">${form}<p class="wel-note">No password. This keeps you signed in on this device.</p></div>
   </div>
   <style>
