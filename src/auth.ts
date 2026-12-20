@@ -32,12 +32,12 @@ export const auth = betterAuth({
       sendMagicLink: async ({ email, url: verifyUrl }) => {
         // Send people to our own page first; see /signin/open.
         const v = new URL(verifyUrl);
-        const url = `${BASE_URL}/signin/open?token=${encodeURIComponent(v.searchParams.get("token") ?? "")}&next=${encodeURIComponent(v.searchParams.get("callbackURL") ?? "/me")}`;
-        const catcher = linkCatchers.get(email);
-        if (catcher) return catcher(url);
-        // First sign-in (the invite): ask them to save our address so sale notices don't land in Promotions or Junk.
+        // First sign-in (the invite): the link opens the welcome page, and the email asks them to save our address.
         const [who] = await db.select({ verified: schema.user.emailVerified }).from(schema.user).where(eq(schema.user.email, email));
         const firstTime = !who?.verified;
+        const url = `${BASE_URL}/signin/open?token=${encodeURIComponent(v.searchParams.get("token") ?? "")}&next=${encodeURIComponent(v.searchParams.get("callbackURL") ?? "/me")}${firstTime ? "&welcome=1" : ""}`;
+        const catcher = linkCatchers.get(email);
+        if (catcher) return catcher(url);
         await sendMail(
           email,
           "Your Curators Row link",

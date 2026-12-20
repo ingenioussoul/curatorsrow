@@ -16,7 +16,7 @@ import { IMG_FILE, IMG_PATH, deletePhoto, getPhoto, reframePhoto, refitCutout, s
 import { CLIENT_JS, ICON, esc, heartBtn, markFollowing, money, page, tile, wall } from "./views.js";
 import { button, emailShell, p as para } from "./emailTemplate.js";
 import { finePrintPage } from "./policies.js";
-import { standardPage } from "./standard.js";
+import { standardPage, welcomePage } from "./standard.js";
 import { payoutStatus, paymentsRouter, stripeWebhook } from "./payments.js";
 import { FEE_PERCENT, stripeReady, stripeTestMode, webhookReady } from "./stripe.js";
 
@@ -206,7 +206,7 @@ app.get("/c/:slug", async (req, res) => {
   const curatorUrl = await curatorPath(ch.curatorId);
   const items = soldLast(await db.select().from(pieces).where(eq(pieces.channelId, ch.id)).orderBy(desc(pieces.createdAt)));
   const lead = items.find((p) => p.status !== "sold") ?? items[0];
-  const cards = items.map((p) => tile(`/p/${p.id}`, thumbOf(p.imageUrl), p.title, p.status === "sold" ? "Sold" : money(p.priceCents), p.status, p.title, p.id)).join("");
+  const cards = items.map((p) => tile(`/p/${p.id}`, thumbOf(p.imageUrl), p.title, p.status === "sold" ? "Sold" : ch.kind !== "homes" && p.priceCents == null ? "Not for sale" : money(p.priceCents), p.status, p.title, p.id)).join("");
   const hidden = ch.kind === "homes" && !(await homesOn()) ? `<div class="thanks">Only you can see this. Homes are off for everyone else until you turn them on in Admin.</div>` : "";
   res.send(page(`${ch.title} — Curators Row`, `
     <header class="bare"><div class="ch-intro"><h1 class="line"><span>${esc(ch.title)}</span> <span class="soft">by <a class="by" href="${esc(curatorUrl)}">${esc(curator?.name ?? "")}</a></span></h1>
@@ -409,7 +409,7 @@ app.get("/me", async (req, res) => {
 
     function priceText(p, home) {
       if (p.status === 'sold') return 'Sold';
-      if (p.priceCents == null) return 'No price';
+      if (p.priceCents == null) return home ? 'No price' : 'Not for sale';
       if (home) return money(p.priceCents) + (p.area ? ' · ' + p.area : '');
       return money(p.priceCents) + (p.shippingCents ? ' + ' + money(p.shippingCents) + ' shipping' : ' · free shipping');
     }
@@ -796,7 +796,7 @@ app.get("/p/:id", async (req, res) => {
   const isHome = p.kind === "homes";
   const others = soldLast(await db.select().from(pieces).where(eq(pieces.channelId, p.channelId)).orderBy(desc(pieces.createdAt)));
   const more = others.filter((o) => o.id !== p.id).slice(0, 4).map((o) =>
-    tile(`/p/${o.id}`, thumbOf(o.imageUrl), o.title, o.status === "sold" ? "Sold" : money(o.priceCents), o.status, o.title, o.id)).join("");
+    tile(`/p/${o.id}`, thumbOf(o.imageUrl), o.title, o.status === "sold" ? "Sold" : !isHome && o.priceCents == null ? "Not for sale" : money(o.priceCents), o.status, o.title, o.id)).join("");
   const held = !!p.reservedUntil && new Date(p.reservedUntil) > new Date();
   const sold = p.status === "sold";
   const listed = p.listedBy || p.listedBroker
@@ -809,7 +809,7 @@ app.get("/p/:id", async (req, res) => {
     ["Listed by", listed],
     ["Curator", esc(p.curatorName)],
   ] : [
-    ["Price", sold ? "Sold" : p.priceCents != null ? esc(money(p.priceCents)) : ""],
+    ["Price", sold ? "Sold" : p.priceCents != null ? esc(money(p.priceCents)) : "Not for sale"],
     ["Shipping", sold || p.priceCents == null ? "" : p.shippingCents ? esc(money(p.shippingCents)) : "Free"],
     ["Curator", `<a href="${esc(await curatorPath(p.curatorId))}">${esc(p.curatorName)}</a>`],
     ["Channel", `<a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a>`],
@@ -831,7 +831,7 @@ app.get("/p/:id", async (req, res) => {
         <p class="fine">${esc(p.curatorName)}, a licensed agent with ${esc(BROKERAGE)}, reads every inquiry and introduces you to the listing agent.</p></div>`)
     : sold
     ? `<div class="ask"><h2>This piece has sold</h2><p>Follow <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a> to hear when ${esc(p.curatorName)} adds new pieces.</p></div>`
-    : `<div class="ask"><h2>Inquire about this piece</h2>
+    : `<div class="ask"><h2>Inquire about this piece</h2>${p.priceCents == null ? `<p>This piece is part of ${esc(p.curatorName)}'s collection and isn't for sale. If it speaks to you, you're still welcome to send a note.</p>` : ""}
         <form id="ask" class="stack"><input name="name" placeholder="Your name" aria-label="Your name" required maxlength="120" autocomplete="name">
           <input type="email" name="email" placeholder="Your email" aria-label="Your email" required autocomplete="email">
           <input type="tel" name="phone" placeholder="Your phone (optional)" aria-label="Your phone (optional)" maxlength="40" autocomplete="tel">
@@ -879,7 +879,7 @@ app.get("/p/:id/sheet", async (req, res) => {
   const link = `${BASE_URL}/p/${p.id}`;
   const home = p.kind === "homes";
   const specs = [
-    ["Price", p.status === "sold" ? "Sold" : p.priceCents != null ? money(p.priceCents) : "Price on request"],
+    ["Price", p.status === "sold" ? "Sold" : p.priceCents != null ? money(p.priceCents) : home ? "Price on request" : "Not for sale"],
     ...(home ? [["Area", p.area ?? ""], ["Home", homeLine(p)], ["Listed by", [p.listedBy, p.listedBroker].filter(Boolean).join(", ")]] : []),
     ["Shipping", home || p.status === "sold" || p.priceCents == null ? "" : p.shippingCents ? money(p.shippingCents) : "Free"],
     ["Curator", p.curatorName],
@@ -1058,10 +1058,16 @@ const signinUrl = (req: express.Request, next: string) =>
 app.get("/signin/open", (req, res) => {
   const token = typeof req.query.token === "string" ? req.query.token : "";
   if (!/^[A-Za-z0-9_-]{8,200}$/.test(token)) return void res.redirect("/signin?error=INVALID_TOKEN");
+  const form = (label: string) => `<form method="get" action="/api/auth/magic-link/verify"><input type="hidden" name="token" value="${esc(token)}"><input type="hidden" name="callbackURL" value="${esc(safeNext(req.query.next))}"><button>${label}</button></form>`;
+  // First sign-in from an invite gets the welcome; everyone after that, the short page.
+  if (req.query.welcome === "1") return void res.set("X-Robots-Tag", "noindex").send(page("Welcome — Curators Row", welcomePage(form("Accept and step in"))));
   res.set("X-Robots-Tag", "noindex").send(page("Sign in — Curators Row", `
     <header><div><h1>Welcome back</h1><p>Tap below to finish signing in on this device.</p></div></header>
-    <div class="msg"><form method="get" action="/api/auth/magic-link/verify"><input type="hidden" name="token" value="${esc(token)}"><input type="hidden" name="callbackURL" value="${esc(safeNext(req.query.next))}"><button>Open Curators Row</button></form></div>`));
+    <div class="msg">${form("Open Curators Row")}</div>`));
 });
+
+// Preview of the invite welcome, with no token, so it can be seen without a new invite.
+app.get("/welcome", (_req, res) => void res.set("X-Robots-Tag", "noindex").send(page("Welcome — Curators Row", welcomePage(`<a href="/signin"><button type="button">Accept and step in</button></a>`))));
 
 app.get("/signin", (req, res) => {
   const next = safeNext(req.query.next);
