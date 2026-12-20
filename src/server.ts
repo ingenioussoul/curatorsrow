@@ -1187,12 +1187,12 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
   if (onCurators) return void res.send(page("Curators — Curators Row", `
     <header style="padding:14px 0 12px"><small><a href="/admin">Admin</a> · Curators</small></header>
     <div class="msg"><h1>Curators</h1><p class="sub">${curSub}</p>
-      <form id="inv" class="stack"><input name="name" placeholder="Name" required><input type="tel" name="phone" placeholder="Mobile (to text the invite)"><input type="email" name="email" placeholder="Email (how they sign in)" required><textarea name="note" maxlength="1000" placeholder="A personal note: why you chose them (shown on their welcome page)"></textarea><button>Invite</button></form>
+      <form id="inv" class="stack"><input name="name" placeholder="Name" required><input type="tel" name="phone" placeholder="Mobile (to text the invite)"><input type="email" name="email" placeholder="Email (how they sign in)" required><textarea name="note" maxlength="1000" placeholder="A personal note: why you chose them (shown on their welcome page)"></textarea><div class="pair"><button>Invite</button><button type="button" id="welBtn" class="ghost" aria-controls="welBox" aria-expanded="false">Edit welcome page</button></div></form>
       <p id="out"></p></div>
-    <div class="msg" style="border-top:1px solid var(--line)"><details class="wel-edit"><summary>Edit the welcome page</summary>
+    <div class="msg wel-edit" id="welBox" style="border-top:1px solid var(--line)" hidden>
       <form id="welForm" class="stack">${(Object.keys(WELCOME_DEFAULT) as (keyof WelcomeCopy)[]).map((k) => `<label><small>${({ title: "Title", intro: "Opening", why: "Why you (when there's no personal note)", standard: "The standard (above the five questions)", how: "How it works" } as const)[k]}</small>${k === "title" ? `<input name="title" value="${esc(wc.title)}">` : `<textarea name="${k}" rows="${k === "how" ? 7 : 4}">${esc(wc[k])}</textarea>`}</label>`).join("")}
       <small>Leave a blank line between paragraphs. Empty a box to go back to the original words.</small>
-      <div class="pair"><button>Save</button><a class="photo-pick" href="/welcome" target="_blank" rel="noopener">Preview ↗</a></div><small id="welOut"></small></form></details></div>
+      <div class="pair"><button>Save</button><a class="photo-pick" href="/welcome" target="_blank" rel="noopener">Preview ↗</a></div><small id="welOut"></small></form></div>
     <div class="curs" id="curs">${list || `<div class="cur"><small>No curators yet.</small></div>`}</div>
     <script>
     ${callJs}
@@ -1219,6 +1219,7 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
       location.href = 'sms:' + phone + sep + 'body=' + encodeURIComponent(note);
       out.textContent = 'Messages should open with the invite ready. Send it from there.';
     });
+    document.getElementById('welBtn').addEventListener('click', (e) => { const box = document.getElementById('welBox'); box.hidden = !box.hidden; e.target.setAttribute('aria-expanded', String(!box.hidden)); if (!box.hidden) box.scrollIntoView({ behavior: 'smooth' }); });
     document.getElementById('welForm').addEventListener('submit', async (e) => {
       e.preventDefault(); const o = document.getElementById('welOut'); o.textContent = 'Saving…';
       const { ok, j } = await call('POST', '/api/welcome', Object.fromEntries(new FormData(e.target)));
