@@ -1152,12 +1152,9 @@ app.get("/admin", async (req, res) => {
     channels: sql<number>`(select count(*)::int from ${channels} c join ${user} u on u.id = c.curator_id where u.email not like ${"%@" + SAMPLE_DOMAIN})`,
     pieces: sql<number>`(select count(*)::int from ${pieces} p join ${channels} c on c.id = p.channel_id join ${user} u on u.id = c.curator_id where u.email not like ${"%@" + SAMPLE_DOMAIN})`,
     followers: sql<number>`(select count(*)::int from ${followers} f join ${channels} c on c.id = f.channel_id join ${user} u on u.id = c.curator_id where f.confirmed_at is not null and u.email not like ${"%@" + SAMPLE_DOMAIN})`,
-    toShip: sql<number>`(select count(*)::int from ${orders} where status = 'paid' and shipped_at is null)`,
-    monthCents: sql<number>`(select coalesce(sum(item_cents + shipping_cents - refunded_cents), 0)::int from ${orders} where status in ('paid','refunded') and paid_at >= date_trunc('month', now()))`,
   }).from(sql`(select 1) as one`);
   const pl = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
   const curSub = `${pl(tot.curators, "curator")} · ${pl(tot.channels, "channel")} · ${pl(tot.pieces, "piece")} · ${pl(tot.followers, "follower")}`;
-  const salesSub = `${money(tot.monthCents)} this month${tot.toShip ? ` · <b class="due">${pl(tot.toShip, "order")} to ship</b>` : ""}`;
 
   const chRows = await db.select({
     id: channels.id, slug: channels.slug, title: channels.title, curatorId: channels.curatorId,
@@ -1195,7 +1192,7 @@ app.get("/admin", async (req, res) => {
 
   const wc = await welcomeCopy();
   const curatorsHtml = `
-    <div class="msg" id="curators" style="border-top:1px solid var(--line)"><h1>Curators</h1><p class="sub">${curSub}</p>
+    <div class="msg" id="curators" style="border-top:1px solid var(--line)"><h2>Curators</h2><p class="sub">${curSub}</p>
       <form id="inv" class="stack"><input name="name" placeholder="Name" required><input type="tel" name="phone" placeholder="Mobile (to text the invite)"><input type="email" name="email" placeholder="Email (how they sign in)" required><textarea name="note" maxlength="1000" placeholder="A personal note: why you chose them (shown on their welcome page)"></textarea><div class="pair"><button>Invite</button><button type="button" id="welBtn" class="ghost" aria-controls="welBox" aria-expanded="false">Edit note</button></div></form>
       <p id="out"></p></div>
     <div class="msg wel-edit" id="welBox" style="border-top:1px solid var(--line)" hidden>
@@ -1238,54 +1235,13 @@ app.get("/admin", async (req, res) => {
     </script>`;
 
   res.send(page("Admin — Curators Row", `
-    <div class="msg" id="inquiries"><h1>Inquiries</h1><p class="sub">Send an invitation and the piece is held for that buyer for 48 hours, at its listed price.</p><div id="iqs"></div></div>
-    <div class="msg" id="sales-sec" style="border-top:1px solid var(--line)"><h1>Sales</h1><p class="sub">${salesSub}</p><p style="font-size:14px">Every order across curators. Refund all or part; it always goes back to the buyer.</p><div id="sales"></div></div>
+    <header><div><h1>Admin</h1><p>Inquiries waiting on you, and the curators you've invited.</p></div></header>
+    <div class="msg" id="inquiries"><h2>Inquiries</h2><p class="sub">Send an invitation and the piece is held for that buyer for 48 hours, at its listed price.</p><div id="iqs"></div></div>
     ${curatorsHtml}
     <script>
     ${CLIENT_JS}
     ${callJs}
 
-    function refundPanel(o, slot) {
-      const total = o.itemCents + o.shippingCents, left = total - (o.refundedCents || 0), name = 'mode' + o.id;
-      const absorb = h('input', { type: 'radio', name, value: 'absorb', checked: '' });
-      const recover = h('input', { type: 'radio', name, value: 'recover' });
-      const amount = h('input', { type: 'number', min: '0.01', step: '0.01', max: String(left / 100), value: String(left / 100), inputmode: 'decimal' });
-      const relist = h('input', { type: 'checkbox' }); relist.checked = !o.shippedAt;
-      const relistRow = h('label', {}, relist, ' Put the piece back on sale');
-      const note = h('input', { placeholder: 'Reason (optional, included in the emails)', maxlength: '300' });
-      const msg = h('small', {});
-      const cents = () => Math.round(parseFloat(amount.value || '0') * 100);
-      const go = h('button', { onclick: async () => {
-        const c = cents();
-        if (!(c >= 1 && c <= left)) { msg.textContent = 'Enter an amount from $0.01 up to ' + money(left) + '.'; return; }
-        if (!confirm('Refund ' + money(c) + ' to ' + (o.buyerEmail || 'the buyer') + '? This cannot be undone.')) return;
-        go.disabled = true; msg.textContent = 'Refunding…';
-        const mode = recover.checked ? 'recover' : 'absorb';
-        const { ok, j } = await call('POST', '/api/admin/orders/' + o.id + '/refund', { mode, amountCents: c, relist: relist.checked, note: note.value || undefined });
-        if (ok) { loadSales(); } else { msg.textContent = j.error || 'Failed'; go.disabled = false; }
-      } }, 'Refund ' + money(left));
-      amount.addEventListener('input', () => { const c = cents(); go.textContent = 'Refund ' + (c >= 1 ? money(c) : ''); relistRow.style.display = c === left ? '' : 'none'; });
-      slot.replaceChildren(h('div', { class: 'refund' },
-        h('label', {}, 'Amount to refund (up to ' + money(left) + ')'), amount,
-        h('label', {}, absorb, ' I will absorb the cost. The curator keeps their payout.'),
-        h('label', {}, recover, ' Recover it from the curator. It comes out of their Stripe balance.'),
-        relistRow,
-        note, h('div', { class: 'acts left' }, go, h('button', { class: 'ghost', onclick: () => slot.replaceChildren() }, 'Cancel')), msg));
-    }
-    async function loadSales() {
-      const root = document.getElementById('sales'); const { j } = await call('GET', '/api/admin/orders');
-      root.replaceChildren();
-      if (!j.orders || !j.orders.length) { root.append(h('small', {}, 'No sales yet.')); return; }
-      for (const o of j.orders) {
-        const total = o.itemCents + o.shippingCents; const slot = h('div', {});
-        const how = o.refundMode === 'recover' ? ' (recovered from curator)' : ' (absorbed)';
-        const status = o.status === 'refunded' ? 'Refunded ' + day(o.refundedAt) + how : (o.refundedCents ? 'Partly refunded ' + money(o.refundedCents) + how + ', ' + (o.shippedAt ? 'shipped' : 'not shipped') : (o.shippedAt ? 'Shipped' : 'Paid, not shipped'));
-        root.append(h('div', { class: 'sale' },
-          h('div', {}, h('b', {}, o.title), h('small', {}, day(o.paidAt) + ' · ' + o.curator + ' to ' + (o.buyerEmail || 'buyer')), h('small', {}, money(total) + ' · ' + status)),
-          o.status === 'paid' ? h('button', { class: 'ghost', onclick: () => refundPanel(o, slot) }, 'Refund') : null, slot));
-      }
-    }
-    loadSales();
     const when = (d) => new Date(d).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' }).replace(':00', '').replace(' AM', ' am').replace(' PM', ' pm');
     async function loadInquiries() {
       const root = document.getElementById('iqs'); const { j } = await call('GET', '/api/admin/inquiries');
