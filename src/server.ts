@@ -403,16 +403,16 @@ app.get("/me", async (req, res) => {
   res.send(page("Studio — Curators Row", `
     <header><div><h1>Studio</h1></div></header>
     <div id="payoutsTop"></div>
-    <div class="me-cols"><div class="msg"><h1>About you</h1>
+    <div class="msg"><h1>About you</h1>
       <div class="about me-about"><span id="avatarSlot"></span><label class="photo-pick" id="photoPick" hidden><input type="file" accept="image/*" id="photoInput" class="sr"><span>Change photo</span></label><a href="#" class="photo-pick" id="photoAdjust" hidden>Edit</a><a class="photo-pick" href="${esc(await curatorPath(u.id))}" target="_blank" rel="noopener">View page ↗</a></div>
       <div id="photoEdit" class="photo-edit" hidden></div>
       <form id="nameForm" class="stack"><input id="nameInput" required maxlength="80" placeholder="Your name">
         <textarea id="bioInput" maxlength="160" placeholder="A few lines about you: what you collect, where you're based, what draws you to a piece."></textarea><small id="bioCount"></small><button>Save</button></form><p id="nameOut"></p></div>
-    <div class="msg"><h1>New channel</h1>
+    <div id="payouts"></div>
+    <div class="msg" style="border-top:1px solid var(--line)"><h1>New channel</h1>
       <form id="chForm" class="stack"><input name="title" placeholder="Channel title, e.g. Walnut &amp; Brass" required>
         <input name="description" placeholder="One line about it (optional)">
-        <select name="kind" id="chKind" aria-label="Kind of channel" hidden><option value="pieces">Furnishings and lighting</option><option value="homes">Homes (inquire only)</option></select><button>Create channel</button></form><p id="chOut"></p></div></div>
-    <div id="payouts"></div>
+        <select name="kind" id="chKind" aria-label="Kind of channel" hidden><option value="pieces">Furnishings and lighting</option><option value="homes">Homes (inquire only)</option></select><button>Create channel</button></form><p id="chOut"></p></div>
     <div id="channels"></div>
     <script>
     ${CLIENT_JS}
