@@ -1131,8 +1131,10 @@ app.get("/signin", (req, res) => {
     </script>`));
 });
 
-app.get(["/admin", "/admin/curators"], async (req, res) => {
-  const onCurators = req.path === "/admin/curators";
+// Curators used to be its own page; it is now a section of Admin.
+app.get("/admin/curators", (_req, res) => res.redirect(301, "/admin#curators"));
+
+app.get("/admin", async (req, res) => {
   const u = await getUser(req);
   if (!u) return void res.redirect(signinUrl(req, req.path));
   if (!ADMINS.includes(u.email.toLowerCase()))
@@ -1192,8 +1194,8 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
     }`;
 
   const wc = await welcomeCopy();
-  if (onCurators) return void res.send(page("Curators — Curators Row", `
-    <div class="msg"><h1>Curators</h1><p class="sub">${curSub}</p>
+  const curatorsHtml = `
+    <div class="msg" id="curators" style="border-top:1px solid var(--line)"><h1>Curators</h1><p class="sub">${curSub}</p>
       <form id="inv" class="stack"><input name="name" placeholder="Name" required><input type="tel" name="phone" placeholder="Mobile (to text the invite)"><input type="email" name="email" placeholder="Email (how they sign in)" required><textarea name="note" maxlength="1000" placeholder="A personal note: why you chose them (shown on their welcome page)"></textarea><div class="pair"><button>Invite</button><button type="button" id="welBtn" class="ghost" aria-controls="welBox" aria-expanded="false">Edit note</button></div></form>
       <p id="out"></p></div>
     <div class="msg wel-edit" id="welBox" style="border-top:1px solid var(--line)" hidden>
@@ -1202,7 +1204,6 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
       <div class="pair"><button>Save</button><a class="photo-pick" href="/welcome" target="_blank" rel="noopener">Preview ↗</a></div><small id="welOut"></small></form></div>
     <div class="curs" id="curs">${list || `<div class="cur"><small>No curators yet.</small></div>`}</div>
     <script>
-    ${callJs}
     const out = document.getElementById('out');
     async function invite(name, email, note) {
       out.textContent = 'Sending…';
@@ -1234,11 +1235,12 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
       if (ok) setTimeout(() => { btn.textContent = 'Save'; }, 2000);
     });
     document.querySelectorAll('.resend').forEach((b) => b.addEventListener('click', () => invite(b.dataset.name, b.dataset.email)));
-    </script>`));
+    </script>`;
 
   res.send(page("Admin — Curators Row", `
     <div class="msg" id="inquiries"><h1>Inquiries</h1><p class="sub">Send an invitation and the piece is held for that buyer for 48 hours, at its listed price.</p><div id="iqs"></div></div>
     <div class="msg" id="sales-sec" style="border-top:1px solid var(--line)"><h1>Sales</h1><p class="sub">${salesSub}</p><p style="font-size:14px">Every order across curators. Refund all or part; it always goes back to the buyer.</p><div id="sales"></div></div>
+    ${curatorsHtml}
     <script>
     ${CLIENT_JS}
     ${callJs}
