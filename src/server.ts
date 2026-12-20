@@ -387,7 +387,7 @@ app.get("/me", async (req, res) => {
     <header><div><h1>Studio</h1></div></header>
     <div id="payoutsTop"></div>
     <div class="msg"><h1>About you</h1>
-      <div class="about me-about"><span id="avatarSlot"></span><label class="photo-pick" id="photoPick" hidden><input type="file" accept="image/*" id="photoInput" class="sr"><span>Change photo</span></label><a href="#" class="photo-pick" id="photoAdjust" hidden>Edit</a><a class="photo-pick" href="${esc(await curatorPath(u.id))}">View page</a></div>
+      <div class="about me-about"><span id="avatarSlot"></span><label class="photo-pick" id="photoPick" hidden><input type="file" accept="image/*" id="photoInput" class="sr"><span>Change photo</span></label><a href="#" class="photo-pick" id="photoAdjust" hidden>Edit</a><a class="photo-pick" href="${esc(await curatorPath(u.id))}" target="_blank" rel="noopener">View page ↗</a></div>
       <div id="photoEdit" class="photo-edit" hidden></div>
       <form id="nameForm" class="stack"><input id="nameInput" required maxlength="80" placeholder="Your name">
         <textarea id="bioInput" maxlength="400" placeholder="A few lines about you: what you collect, where you're based, what draws you to a piece."></textarea><button>Save</button></form><p id="nameOut"></p></div>
