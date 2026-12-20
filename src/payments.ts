@@ -140,7 +140,7 @@ export const paymentsRouter = (getUser: GetUser, isAdmin: (email: string) => boo
         if (o.status === 'refunded') {
           act.append(h('small', {}, 'Refunded ' + day(o.refundedAt)));
         } else if (o.shippedAt) {
-          act.append(h('small', {}, 'Shipped ' + day(o.shippedAt)), o.tracking ? h('small', {}, o.tracking) : null);
+          act.append(h('small', {}, 'Shipped ' + day(o.shippedAt))); if (o.tracking) act.append(h('small', {}, o.tracking));
         } else {
           const open = () => {
             const t = h('input', { placeholder: 'Tracking number (optional)', maxlength: '200' });
