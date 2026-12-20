@@ -2,7 +2,7 @@ import { esc } from "./views.js";
 
 // Plain-language policies. Drafted for review: have a qualified person read them before launch.
 export const POLICY_UPDATED = "December 20, 2026";
-const SUPPORT = process.env.SUPPORT_EMAIL ?? "hello@ingenioussoul.com";
+const SUPPORT = process.env.SUPPORT_EMAIL ?? "hello@curatorsrow.com";
 const mail = `<a href="mailto:${esc(SUPPORT)}">${esc(SUPPORT)}</a>`;
 
 type Part = { id: string; title: string; intro: string; body: string };
