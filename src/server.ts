@@ -1177,7 +1177,7 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
       const { ok, j } = await call('POST', '/api/invites', { name, email: f.get('email'), via: 'text' });
       if (!ok || !j.link) { out.textContent = j.error || 'Failed'; return; }
       const first = name.split(/\\s+/)[0];
-      const note = 'Hi ' + first + ", it's Christopher. I'd love to have you curating on Curators Row. Here's your invite. Tap it on your phone and you're in, no password: " + j.link + ' (It works for 7 days.)';
+      const note = 'Hi ' + first + ", it's Christopher. I'd love to have you curating on Curators Row. Here's your invite. Tap it on your phone and you're in, no password: " + j.link + ' (It works for 7 days.) One small thing: add hello@curatorsrow.com to your contacts, so the email telling you a piece has sold reaches your inbox.';
       const sep = /iPhone|iPad|Macintosh/.test(navigator.userAgent) ? '&' : '?';
       location.href = 'sms:' + phone + sep + 'body=' + encodeURIComponent(note);
       out.textContent = 'Messages should open with the invite ready. Send it from there.';

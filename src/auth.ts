@@ -8,6 +8,7 @@ import { sendMail } from "./mail.js";
 import { button, emailShell, p } from "./emailTemplate.js";
 import { esc } from "./views.js";
 import { BASE_URL } from "./config.js";
+import { eq } from "drizzle-orm";
 
 // When the admin texts an invite instead of emailing it, the invite route
 // registers the email here and gets the link back; no email is sent.
@@ -34,6 +35,9 @@ export const auth = betterAuth({
         const url = `${BASE_URL}/signin/open?token=${encodeURIComponent(v.searchParams.get("token") ?? "")}&next=${encodeURIComponent(v.searchParams.get("callbackURL") ?? "/me")}`;
         const catcher = linkCatchers.get(email);
         if (catcher) return catcher(url);
+        // First sign-in (the invite): ask them to save our address so sale notices don't land in Promotions or Junk.
+        const [who] = await db.select({ verified: schema.user.emailVerified }).from(schema.user).where(eq(schema.user.email, email));
+        const firstTime = !who?.verified;
         await sendMail(
           email,
           "Your Curators Row link",
@@ -41,6 +45,7 @@ export const auth = betterAuth({
             preview: "Your sign-in link for Curators Row",
             heading: "Your sign-in link",
             body: p("Open Curators Row with the button below. It keeps you signed in on this device for months, so you won't need another link.") + button("Open Curators Row", url)
+              + (firstTime ? p("One small thing: add hello@curatorsrow.com to your contacts, so the email telling you a piece has sold reaches your inbox.") : "")
               + p(`<span style="font-size:15px;color:#7b775f">Button not working? Paste this into your browser:<br>${esc(url)}</span>`),
             footer: "You're getting this because a Curators Row invite or sign-in was requested for this address. If that wasn't you, you can ignore this email.",
           }),
