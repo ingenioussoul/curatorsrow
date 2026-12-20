@@ -767,8 +767,8 @@ app.get("/me", async (req, res) => {
     }
 
     document.getElementById('nameForm').addEventListener('submit', async (e) => {
-      e.preventDefault(); const out = document.getElementById('nameOut');
-      try { await api('PATCH', '/api/me', { name: document.getElementById('nameInput').value, bio: document.getElementById('bioInput').value }); out.textContent = 'Saved.'; }
+      e.preventDefault(); const out = document.getElementById('nameOut'); const btn = e.target.querySelector('button');
+      try { await api('PATCH', '/api/me', { name: document.getElementById('nameInput').value, bio: document.getElementById('bioInput').value }); out.textContent = ''; btn.textContent = 'Saved'; setTimeout(() => { btn.textContent = 'Save'; }, 2000); }
       catch (err) { out.textContent = err.message; }
     });
     document.getElementById('chForm').addEventListener('submit', async (e) => {
