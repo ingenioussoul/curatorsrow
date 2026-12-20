@@ -16,7 +16,7 @@ import { IMG_FILE, IMG_PATH, deletePhoto, getPhoto, reframePhoto, refitCutout, s
 import { CLIENT_JS, ICON, esc, heartBtn, markFollowing, money, page, tile, wall } from "./views.js";
 import { button, emailShell, p as para } from "./emailTemplate.js";
 import { finePrintPage } from "./policies.js";
-import { standardPage } from "./standard.js";
+import { standardPage, welcomePage } from "./standard.js";
 import { payoutStatus, paymentsRouter, stripeWebhook } from "./payments.js";
 import { FEE_PERCENT, stripeReady, stripeTestMode, webhookReady } from "./stripe.js";
 
@@ -1058,10 +1058,16 @@ const signinUrl = (req: express.Request, next: string) =>
 app.get("/signin/open", (req, res) => {
   const token = typeof req.query.token === "string" ? req.query.token : "";
   if (!/^[A-Za-z0-9_-]{8,200}$/.test(token)) return void res.redirect("/signin?error=INVALID_TOKEN");
+  const form = (label: string) => `<form method="get" action="/api/auth/magic-link/verify"><input type="hidden" name="token" value="${esc(token)}"><input type="hidden" name="callbackURL" value="${esc(safeNext(req.query.next))}"><button>${label}</button></form>`;
+  // First sign-in from an invite gets the welcome; everyone after that, the short page.
+  if (req.query.welcome === "1") return void res.set("X-Robots-Tag", "noindex").send(page("Welcome — Curators Row", welcomePage(form("Accept and step in"))));
   res.set("X-Robots-Tag", "noindex").send(page("Sign in — Curators Row", `
     <header><div><h1>Welcome back</h1><p>Tap below to finish signing in on this device.</p></div></header>
-    <div class="msg"><form method="get" action="/api/auth/magic-link/verify"><input type="hidden" name="token" value="${esc(token)}"><input type="hidden" name="callbackURL" value="${esc(safeNext(req.query.next))}"><button>Open Curators Row</button></form></div>`));
+    <div class="msg">${form("Open Curators Row")}</div>`));
 });
+
+// Preview of the invite welcome, with no token, so it can be seen without a new invite.
+app.get("/welcome", (_req, res) => void res.set("X-Robots-Tag", "noindex").send(page("Welcome — Curators Row", welcomePage(`<a href="/signin"><button type="button">Accept and step in</button></a>`))));
 
 app.get("/signin", (req, res) => {
   const next = safeNext(req.query.next);
