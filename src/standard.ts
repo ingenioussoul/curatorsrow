@@ -34,7 +34,8 @@ export const welcomePage = (form: string) => `
     <p>A feeling only matters if it survives contact with something real. Every piece and every home is held up to five questions first.</p>
     <ol class="std">${QUESTIONS.map((q, i) => `<li><span>${NUMERALS[i]}</span><q>${q}</q></li>`).join("")}</ol>
     <h2>How it works</h2>
-    <p>You open your own channel and add the pieces you would stand behind. Buyers ask about a piece, we invite them to purchase, and you keep the larger share of each sale, paid straight to you. No listings by default, no noise.</p>
+    <p>You open your own channel and add the pieces you would stand behind. You don't have to sell anything. Many people simply show their collection, and that is just as welcome here.</p>
+    <p>If you do choose to sell a piece, buyers ask about it, we invite them to purchase, and you keep the larger share of each sale, paid straight to you. No listings by default, no noise.</p>
     <div class="wel-go">${form}<p class="wel-note">No password. This keeps you signed in on this device.</p></div>
   </div>
   <style>
