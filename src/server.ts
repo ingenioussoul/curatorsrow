@@ -383,8 +383,8 @@ app.delete("/api/pieces/:id", needCurator, async (req, res) => {
 app.get("/me", async (req, res) => {
   const u = await getUser(req);
   if (!u) return void res.redirect(signinUrl(req, "/me"));
-  res.send(page("Your channels — Curators Row", `
-    <header><div><h1>Your channels</h1><p>${esc(u.email)}</p></div></header>
+  res.send(page("Studio — Curators Row", `
+    <header><div><h1>Studio</h1><p>${esc(u.email)}</p></div></header>
     <div id="payoutsTop"></div>
     <div class="msg"><h1>About you</h1><p>Shown on <a href="${esc(await curatorPath(u.id))}">your curator page</a>, which links from every channel you publish.</p>
       <div class="about me-about"><span id="avatarSlot"></span><label class="photo-pick" id="photoPick" hidden><input type="file" accept="image/*" id="photoInput" class="sr"><span>Change photo</span></label><a href="#" class="photo-pick" id="photoAdjust" hidden>Adjust</a></div>
@@ -1194,7 +1194,7 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
     <div class="msg" id="sales-sec" style="border-top:1px solid var(--line)"><h1>Sales</h1><p class="sub">${salesSub}</p><p style="font-size:15px">Every order across curators. Refund all or part; it always goes back to the buyer.</p><div id="sales"></div></div>
     <div class="msg" style="border-top:1px solid var(--line)"><h1><a href="/admin/curators">Curators</a></h1><p class="sub">${curSub}</p></div>
     <div class="msg" style="border-top:1px solid var(--line)"><h1>Homes</h1><p class="sub">${homesSub}</p>
-      <p style="font-size:15px;max-width:60ch">${pl(homeChs[0].n, "homes channel")}. Create them from <a href="/me">Your channels</a>. Every home inquiry comes to you, with a link to place the referral with ${esc(BROKERAGE)}</p>
+      <p style="font-size:15px;max-width:60ch">${pl(homeChs[0].n, "homes channel")}. Create them from <a href="/me">Studio</a>. Every home inquiry comes to you, with a link to place the referral with ${esc(BROKERAGE)}</p>
       <div class="acts left" style="margin-top:12px"><button id="homesBtn" class="${homes ? "ghost" : ""}" data-on="${homes ? "1" : ""}">${homes ? "Turn off homes" : "Turn on homes"}</button></div><p id="homesOut"></p></div>
     <details class="tools" id="tools"><summary>Testing tools${stripeTestMode ? " · sandbox only" : ""}</summary>
       <div class="acts left"><button id="digest" class="ghost">Send follower digest now</button><button id="sampleAdd" class="ghost">Add sample data</button><button id="sampleDel" class="ghost">Remove sample data</button><button id="ordDel" class="ghost" hidden>Clear test orders</button></div>
