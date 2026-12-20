@@ -208,7 +208,8 @@ app.get("/curator/:handle", async (req, res) => {
   const count = cards.length ? `, ${cards.length} channel${cards.length === 1 ? "" : "s"}` : "";
   res.send(page(`${u.name} — Curators Row`, `
     <header class="bare"><div class="ch-intro"><h1 class="line"><span>${esc(u.name)}</span> <span class="soft">/ Curator${count}</span></h1>
-    ${u.bio || u.image ? `<div class="about">${avatar(u.name, u.image)}${u.bio ? `<p>${esc(u.bio)}</p>` : ""}</div>` : ""}</div></header>
+    ${u.bio || u.image ? `<div class="about">${avatar(u.name, u.image)}${u.bio ? `<p>${esc(u.bio)}</p>` : ""}</div>` : ""}
+    ${cards.length ? "" : `<p class="soft" style="font-style:italic;font-size:16px;margin:28px 0 0">First pieces coming soon.</p>`}</div></header>
     ${cards.length ? wall(cards.join("")) : ""}`));
 });
 
