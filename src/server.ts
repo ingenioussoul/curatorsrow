@@ -1237,7 +1237,6 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
     </script>`));
 
   res.send(page("Admin — Curators Row", `
-    <header style="padding:14px 0 12px"><small>Admin · signed in as ${esc(u.email)}</small></header>
     <div class="msg" id="inquiries"><h1>Inquiries</h1><p class="sub">Send an invitation and the piece is held for that buyer for 48 hours, at its listed price.</p><div id="iqs"></div></div>
     <div class="msg" id="sales-sec" style="border-top:1px solid var(--line)"><h1>Sales</h1><p class="sub">${salesSub}</p><p style="font-size:14px">Every order across curators. Refund all or part; it always goes back to the buyer.</p><div id="sales"></div></div>
     <script>
