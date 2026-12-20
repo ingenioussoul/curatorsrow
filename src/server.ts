@@ -1187,7 +1187,7 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
   if (onCurators) return void res.send(page("Curators — Curators Row", `
     <header style="padding:14px 0 12px"><small><a href="/admin">Admin</a> · Curators</small></header>
     <div class="msg"><h1>Curators</h1><p class="sub">${curSub}</p>
-      <form id="inv" class="stack"><input name="name" placeholder="Name" required><input type="tel" name="phone" placeholder="Mobile"><input type="email" name="email" placeholder="Email (how they sign in)" required><textarea name="note" maxlength="1000" placeholder="A personal note: why you chose them (shown on their welcome page)"></textarea><div class="pair"><button>Text invite</button><button type="button" id="sendInv" class="ghost">Send invite</button></div></form>
+      <form id="inv" class="stack"><input name="name" placeholder="Name" required><input type="tel" name="phone" placeholder="Mobile (to text the invite)"><input type="email" name="email" placeholder="Email (how they sign in)" required><textarea name="note" maxlength="1000" placeholder="A personal note: why you chose them (shown on their welcome page)"></textarea><button>Invite</button></form>
       <p id="out"></p></div>
     <div class="msg" style="border-top:1px solid var(--line)"><details class="wel-edit"><summary>Edit the welcome page</summary>
       <form id="welForm" class="stack">${(Object.keys(WELCOME_DEFAULT) as (keyof WelcomeCopy)[]).map((k) => `<label><small>${({ title: "Title", intro: "Opening", why: "Why you (when there's no personal note)", standard: "The standard (above the five questions)", how: "How it works" } as const)[k]}</small>${k === "title" ? `<input name="title" value="${esc(wc.title)}">` : `<textarea name="${k}" rows="${k === "how" ? 7 : 4}">${esc(wc[k])}</textarea>`}</label>`).join("")}
@@ -1203,21 +1203,13 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
       out.textContent = ok ? 'Invite sent to ' + j.invited : (j.error || 'Failed');
       return ok;
     }
-    // Send invite: email the sign-in link.
-    document.getElementById('sendInv').addEventListener('click', async () => {
-      const form = document.getElementById('inv');
-      if (!form.reportValidity()) return;
-      const f = new FormData(form);
-      if (await invite(f.get('name'), f.get('email'), f.get('note'))) setTimeout(() => location.reload(), 900);
-    });
-    // Text invite: make the link, then open Messages with the note written and the number filled in.
-    // It sends from your own phone; the link works for 7 days.
-    // It's the form's main button, so Enter texts too.
+    // Invite: with a mobile number, make the link and open Messages with the note written and the number filled in
+    // (it sends from your own phone; the link works for 7 days). Without one, email the sign-in link.
     document.getElementById('inv').addEventListener('submit', async (e) => {
       e.preventDefault(); const form = e.target;
       const f = new FormData(form);
       const name = String(f.get('name')).trim(), phone = String(f.get('phone')).replace(/[^0-9+]/g, '');
-      if (!phone) { out.textContent = 'Add a mobile number to text the invite.'; form.phone.focus(); return; }
+      if (!phone) { if (await invite(name, f.get('email'), f.get('note'))) setTimeout(() => location.reload(), 900); return; }
       out.textContent = 'Making the link…';
       const { ok, j } = await call('POST', '/api/invites', { name, email: f.get('email'), via: 'text', note: f.get('note') || undefined });
       if (!ok || !j.link) { out.textContent = j.error || 'Failed'; return; }
@@ -1232,7 +1224,6 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
       const { ok, j } = await call('POST', '/api/welcome', Object.fromEntries(new FormData(e.target)));
       o.textContent = ok ? 'Saved.' : (j.error || 'Failed');
     });
-    // Save a curator's welcome note in place.
     document.querySelectorAll('.resend').forEach((b) => b.addEventListener('click', () => invite(b.dataset.name, b.dataset.email)));
     </script>`));
 
