@@ -46,7 +46,7 @@ export const auth = betterAuth({
             heading: "Your sign-in link",
             body: p("Open Curators Row with the button below. It keeps you signed in on this device for months, so you won't need another link.") + button("Open Curators Row", url)
               + (firstTime ? p("One small thing: add hello@curatorsrow.com to your contacts, so the email telling you a piece has sold reaches your inbox.") : "")
-              + p(`<span style="font-size:15px;color:#7b775f">Button not working? Paste this into your browser:<br>${esc(url)}</span>`),
+              + p(`<span style="font-size:14px;color:#7b775f">Button not working? Paste this into your browser:<br>${esc(url)}</span>`),
             footer: "You're getting this because a Curators Row invite or sign-in was requested for this address. If that wasn't you, you can ignore this email.",
           }),
         );

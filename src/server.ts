@@ -237,7 +237,7 @@ app.post("/follow", async (req, res) => {
   await sendMail(email, `Confirm: follow ${ch.title}`, emailShell({
     preview: `One click to follow ${ch.title}`, heading: "Confirm your follow", sub: ch.title,
     body: para(`One click to follow <b>${esc(ch.title)}</b>. You'll get a short email when new pieces arrive, at most once a day.`) + button("Yes, follow this channel", link)
-      + para(`<span style="font-size:15px;color:#7b775f">Button not working? Paste this into your browser:<br>${esc(link)}</span>`),
+      + para(`<span style="font-size:14px;color:#7b775f">Button not working? Paste this into your browser:<br>${esc(link)}</span>`),
     footer: "If you didn't ask to follow this channel, you can ignore this email and nothing will happen.",
   }));
   res.send(page("Check your email", `<div class="msg">Check your email to confirm.</div>`));
@@ -891,20 +891,20 @@ app.get("/p/:id/sheet", async (req, res) => {
   res.send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(p.title)} — Tear sheet</title><style>
 @page{size:letter;margin:0.5in}
 :root{--bg:#f4f1ea;--mat:#e9e4d8;--ink:#2b2a1e;--muted:#7b775f;--line:#bdb5a3;--olive:#5b6535;--olive-d:#454d28;--sans:"Helvetica Neue",Helvetica,Arial,system-ui,sans-serif}
-*{box-sizing:border-box}body{margin:0;background:#dcd9c4;color:var(--ink);font:17px/1.6 Georgia,'Iowan Old Style',Palatino,serif;-webkit-font-smoothing:antialiased;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.bar{display:flex;justify-content:space-between;align-items:center;max-width:8.5in;margin:0 auto;padding:18px 0;font:15px var(--sans)}.bar{gap:16px}.bar a{color:var(--olive-d);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.bar a:hover{text-decoration:underline}.bar button{flex:none}
+*{box-sizing:border-box}body{margin:0;background:#dcd9c4;color:var(--ink);font:16px/1.6 Georgia,'Iowan Old Style',Palatino,serif;-webkit-font-smoothing:antialiased;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.bar{display:flex;justify-content:space-between;align-items:center;max-width:8.5in;margin:0 auto;padding:18px 0;font:14px var(--sans)}.bar{gap:16px}.bar a{color:var(--olive-d);text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.bar a:hover{text-decoration:underline}.bar button{flex:none}
 .bar button{width:34px;height:34px;padding:0;display:grid;place-items:center;border:0;border-radius:0;background:var(--ink);color:#f7f5ea;cursor:pointer;transition:background .15s,transform .1s}.bar button:hover{background:#3d3c2e}.bar button:active{transform:scale(.97)}.bar button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
 @supports(corner-shape:squircle){.bar button{border-radius:0}}@media(pointer:coarse){.bar button{width:40px;height:40px}}
 .sheet{width:8.5in;min-height:11in;margin:0 auto 40px;background:var(--bg);padding:0.6in;display:flex;flex-direction:column;box-shadow:0 10px 30px rgba(43,42,30,.15)}
-.head{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:14px;border-bottom:1px solid var(--line);font:15px var(--sans)}
+.head{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:14px;border-bottom:1px solid var(--line);font:14px var(--sans)}
 .mark{letter-spacing:.16em;text-transform:uppercase;color:var(--olive-d)}.head span:last-child{color:var(--muted)}
 .fig{background:var(--mat);margin:28px 0 0;height:5.4in;display:flex;align-items:center;justify-content:center;padding:0.45in}
 .fig img{max-width:100%;max-height:100%;object-fit:contain;display:block}
-h1{font:700 22px/1.2 var(--sans);text-transform:uppercase;letter-spacing:.03em;margin:28px 0 0}
+h1{font:700 20px/1.2 var(--sans);text-transform:uppercase;letter-spacing:.03em;margin:28px 0 0}
 .body{display:grid;grid-template-columns:1fr 1fr;gap:0.4in;margin-top:18px}
-.specs{margin:0;font:15px var(--sans)}.specs div{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid var(--line)}.specs div:first-child{border-top:1px solid var(--line)}.specs dt{font-weight:700}.specs dd{margin:0;text-align:right}
-.desc{margin:0;white-space:pre-line;font-size:15px;line-height:1.6}
-.foot{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:flex-end;gap:16px;font:15px var(--sans);color:var(--muted)}.qr{display:flex}.qr svg{width:0.6in;height:0.6in;display:block;flex:none}
+.specs{margin:0;font:14px var(--sans)}.specs div{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-bottom:1px solid var(--line)}.specs div:first-child{border-top:1px solid var(--line)}.specs dt{font-weight:700}.specs dd{margin:0;text-align:right}
+.desc{margin:0;white-space:pre-line;font-size:14px;line-height:1.6}
+.foot{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:flex-end;gap:16px;font:14px var(--sans);color:var(--muted)}.qr{display:flex}.qr svg{width:0.6in;height:0.6in;display:block;flex:none}
 @media screen and (max-width:9in){.sheet{width:auto;min-height:0;margin:0 12px 24px;padding:24px}.bar{padding:14px 12px}.fig{height:auto;aspect-ratio:1}.body{grid-template-columns:1fr}}
 @media print{body{background:none}.bar{display:none}.sheet{width:auto;min-height:10in;margin:0;padding:0.1in;box-shadow:none}}
 </style></head><body>
@@ -931,7 +931,7 @@ app.post("/api/pieces/:id/inquiry", async (req, res) => {
     // Home inquiries come to the admins, laid out in the order of the brokerage's referral form.
     if (!b.name || !b.phone || !b.agent) return void res.status(400).json({ error: "Please add your name, phone and whether you have an agent." });
     const link = `${BASE_URL}/p/${p.id}`;
-    const row = (k: string, v: string) => `<tr><td style="padding:6px 16px 6px 0;color:#7b775f;font-size:15px;vertical-align:top;white-space:nowrap">${k}</td><td style="padding:6px 0;font-size:17px">${v}</td></tr>`;
+    const row = (k: string, v: string) => `<tr><td style="padding:6px 16px 6px 0;color:#7b775f;font-size:14px;vertical-align:top;white-space:nowrap">${k}</td><td style="padding:6px 0;font-size:16px">${v}</td></tr>`;
     const table = `<table role="presentation" style="border-collapse:collapse;margin:0 0 18px">`
       + row("Name", esc(b.name)) + row("Phone", esc(b.phone)) + row("Email", esc(b.email))
       + row("Working with an agent", b.agent === "yes" ? "<b>Yes</b> (check before placing a referral)" : "No")
@@ -940,7 +940,7 @@ app.post("/api/pieces/:id/inquiry", async (req, res) => {
     const html = emailShell({
       preview: `${b.name} asked about ${p.title}`, heading: "A home inquiry", sub: p.title,
       body: table
-        + `<div style="margin:0 0 18px;padding:2px 0 2px 14px;border-left:3px solid #bdb5a3;white-space:pre-wrap;font-size:17px;line-height:1.6">${esc(b.message)}</div>`
+        + `<div style="margin:0 0 18px;padding:2px 0 2px 14px;border-left:3px solid #bdb5a3;white-space:pre-wrap;font-size:16px;line-height:1.6">${esc(b.message)}</div>`
         + para("Reply to this email to answer them directly. When you're ready, place the referral with your brokerage.")
         + button("Place referral", REFERRAL_FORM)
         + para(`<a href="${esc(link)}" style="color:#454d28">View the home</a>`),
@@ -953,13 +953,13 @@ app.post("/api/pieces/:id/inquiry", async (req, res) => {
   if (p.status === "sold") return void res.status(409).json({ error: "This piece has sold." });
   if (!b.name) return void res.status(400).json({ error: "Please add your name." });
   await db.insert(inquiries).values({ id: randomUUID(), pieceId: p.id, name: b.name, email: b.email, phone: b.phone || null, message: b.message });
-  const row = (k: string, v: string) => `<tr><td style="padding:6px 16px 6px 0;color:#7b775f;font-size:15px;vertical-align:top;white-space:nowrap">${k}</td><td style="padding:6px 0;font-size:17px">${v}</td></tr>`;
+  const row = (k: string, v: string) => `<tr><td style="padding:6px 16px 6px 0;color:#7b775f;font-size:14px;vertical-align:top;white-space:nowrap">${k}</td><td style="padding:6px 0;font-size:16px">${v}</td></tr>`;
   const html = emailShell({
     preview: `${b.name} asked about ${p.title}`, heading: "An inquiry", sub: p.title,
     body: `<table role="presentation" style="border-collapse:collapse;margin:0 0 18px">`
       + row("Name", esc(b.name)) + row("Email", esc(b.email)) + (b.phone ? row("Phone", esc(b.phone)) : "")
       + row("Piece", `${esc(p.title)}${p.priceCents != null ? ` · ${esc(money(p.priceCents))}` : ""}`) + row("Curator", esc(p.curatorName)) + `</table>`
-      + `<div style="margin:0 0 18px;padding:2px 0 2px 14px;border-left:3px solid #bdb5a3;white-space:pre-wrap;font-size:17px;line-height:1.6">${esc(b.message)}</div>`
+      + `<div style="margin:0 0 18px;padding:2px 0 2px 14px;border-left:3px solid #bdb5a3;white-space:pre-wrap;font-size:16px;line-height:1.6">${esc(b.message)}</div>`
       + para("Reply to this email to answer them. When you're ready, send the invitation to purchase from Admin.")
       + button("Open inquiries", `${BASE_URL}/admin#inquiries`),
     footer: "Sent from the Inquire about this piece form on Curators Row.",
@@ -1198,10 +1198,10 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
   res.send(page("Admin — Curators Row", `
     <header style="padding:14px 0 12px"><small>Admin · signed in as ${esc(u.email)}</small></header>
     <div class="msg" id="inquiries"><h1>Inquiries</h1><p class="sub">Send an invitation and the piece is held for that buyer for 48 hours, at its listed price.</p><div id="iqs"></div></div>
-    <div class="msg" id="sales-sec" style="border-top:1px solid var(--line)"><h1>Sales</h1><p class="sub">${salesSub}</p><p style="font-size:15px">Every order across curators. Refund all or part; it always goes back to the buyer.</p><div id="sales"></div></div>
+    <div class="msg" id="sales-sec" style="border-top:1px solid var(--line)"><h1>Sales</h1><p class="sub">${salesSub}</p><p style="font-size:14px">Every order across curators. Refund all or part; it always goes back to the buyer.</p><div id="sales"></div></div>
     <div class="msg" style="border-top:1px solid var(--line)"><h1><a href="/admin/curators">Curators</a></h1><p class="sub">${curSub}</p></div>
     <div class="msg" style="border-top:1px solid var(--line)"><h1>Homes</h1><p class="sub">${homesSub}</p>
-      <p style="font-size:15px;max-width:60ch">${pl(homeChs[0].n, "homes channel")}. Create them from <a href="/me">Studio</a>. Every home inquiry comes to you, with a link to place the referral with ${esc(BROKERAGE)}</p>
+      <p style="font-size:14px;max-width:60ch">${pl(homeChs[0].n, "homes channel")}. Create them from <a href="/me">Studio</a>. Every home inquiry comes to you, with a link to place the referral with ${esc(BROKERAGE)}</p>
       <div class="acts left" style="margin-top:12px"><button id="homesBtn" class="${homes ? "ghost" : ""}" data-on="${homes ? "1" : ""}">${homes ? "Turn off homes" : "Turn on homes"}</button></div><p id="homesOut"></p></div>
     <details class="tools" id="tools"><summary>Testing tools${stripeTestMode ? " · sandbox only" : ""}</summary>
       <div class="acts left"><button id="digest" class="ghost">Send follower digest now</button><button id="sampleAdd" class="ghost">Add sample data</button><button id="sampleDel" class="ghost">Remove sample data</button><button id="ordDel" class="ghost" hidden>Clear test orders</button></div>

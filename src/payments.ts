@@ -308,7 +308,7 @@ export const paymentsRouter = (getUser: GetUser, isAdmin: (email: string) => boo
           + summary([["Piece", `${p!.title} · ${p!.channelTitle}`], ["Price", money(p!.priceCents!)], ["Shipping", p!.shippingCents ? money(p!.shippingCents) : "Free"], ["Total", money(total)]], true)
           + para(`I'm holding it for you until <b>${esc(whenText(until))}</b>. This link is yours alone.`)
           + button("Complete purchase", link)
-          + para(`${esc(signer(u.name))}<br><span style="color:#7b775f;font-size:15px">Curators Row</span>`),
+          + para(`${esc(signer(u.name))}<br><span style="color:#7b775f;font-size:14px">Curators Row</span>`),
         footer: "Every piece on Curators Row is offered by invitation. Questions? Reply to this email.",
       }), { replyTo: u.email });
     } catch (e) {
@@ -335,7 +335,7 @@ export const paymentsRouter = (getUser: GetUser, isAdmin: (email: string) => boo
         preview: `About your inquiry for the ${title}`, heading: "About your inquiry", sub: title,
         body: para(`${esc(q.name.split(/\s+/)[0])}, thank you for asking about the ${esc(title)}. It isn't available, and I didn't want to leave you waiting.`)
           + para("I'm grateful you reached out.")
-          + para(`${esc(signer(u.name))}<br><span style="color:#7b775f;font-size:15px">Curators Row</span>`),
+          + para(`${esc(signer(u.name))}<br><span style="color:#7b775f;font-size:14px">Curators Row</span>`),
         footer: "Every piece on Curators Row is offered by invitation. Questions? Reply to this email.",
       }), { replyTo: u.email });
     } catch (e) {
@@ -481,8 +481,8 @@ async function onPaid(s: Record<string, any>) {
       heading: `${o.pieceTitle} sold`, sub: "Time to ship it",
       body: summary(sellerRows, true)
         + para(`Your payout of <b>${esc(money(you))}</b> goes to your Stripe account.`)
-        + `<p style="margin:0 0 6px;font-size:15px;letter-spacing:.12em;text-transform:uppercase;color:#7b775f">Ship to</p>`
-        + `<p style="margin:0 0 18px;font-size:17px;line-height:1.5;color:#2b2a1e">${esc(shipTo ?? "(no address given)").replace(/\n/g, "<br>")}</p>`
+        + `<p style="margin:0 0 6px;font-size:14px;letter-spacing:.12em;text-transform:uppercase;color:#7b775f">Ship to</p>`
+        + `<p style="margin:0 0 18px;font-size:16px;line-height:1.5;color:#2b2a1e">${esc(shipTo ?? "(no address given)").replace(/\n/g, "<br>")}</p>`
         + para(`Buyer: ${esc(buyer ?? "")}. Reply to this email to reach them.`),
       footer: "This sale was processed through Curators Row and Stripe. Your payout details are in your Stripe dashboard.",
     }), { replyTo: buyer ?? undefined });
@@ -493,7 +493,7 @@ async function onPaid(s: Record<string, any>) {
       heading: "Thank you for your order", sub: o.pieceTitle,
       body: summary(rows, true)
         + para(`${esc(c?.name ?? "The curator")} will ship this to the address you gave:`)
-        + `<p style="margin:0 0 18px;font-size:17px;line-height:1.5">${esc(shipTo ?? "").replace(/\n/g, "<br>")}</p>`
+        + `<p style="margin:0 0 18px;font-size:16px;line-height:1.5">${esc(shipTo ?? "").replace(/\n/g, "<br>")}</p>`
         + para("Questions about shipping? Reply to this email and it reaches them directly.") + button("View the piece", pieceUrl),
       footer: "This is your receipt. Payment is handled securely by Stripe.",
     }), { replyTo: c?.email });
