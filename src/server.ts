@@ -16,7 +16,7 @@ import { IMG_FILE, IMG_PATH, deletePhoto, getPhoto, reframePhoto, refitCutout, s
 import { CLIENT_JS, ICON, esc, heartBtn, markFollowing, money, page, tile, wall } from "./views.js";
 import { button, emailShell, p as para } from "./emailTemplate.js";
 import { finePrintPage } from "./policies.js";
-import { standardPage, welcomePage } from "./standard.js";
+import { standardPage, welcomePage, WELCOME_DEFAULT, type WelcomeCopy } from "./standard.js";
 import { payoutStatus, paymentsRouter, stripeWebhook } from "./payments.js";
 import { FEE_PERCENT, stripeReady, stripeTestMode, webhookReady } from "./stripe.js";
 
@@ -57,6 +57,10 @@ const HOST = process.env.HOST_NAME ?? "Christopher"; // the person every piece i
 const REFERRAL_FORM = "https://www.txreferralalliance.com/need-to-place-a-referral-click-here";
 const isAdminUser = (u: { email: string } | null) => !!u && ADMINS.includes(u.email.toLowerCase());
 const homesOn = async () => (await db.select().from(settings).where(eq(settings.key, "homes")))[0]?.value === "on";
+const welcomeCopy = async (): Promise<WelcomeCopy> => {
+  try { const v = (await db.select().from(settings).where(eq(settings.key, "welcome")))[0]?.value; return { ...WELCOME_DEFAULT, ...(v ? JSON.parse(v) : {}) }; }
+  catch { return WELCOME_DEFAULT; }
+};
 const canSeeHomes = async (req: Request) => (await homesOn()) || isAdminUser(await getUser(req));
 const homeLine = (p: { beds: number | null; baths: string | null; sqft: number | null }) =>
   [p.beds != null ? `${p.beds} bed` : "", p.baths ? `${p.baths} bath` : "", p.sqft != null ? `${p.sqft.toLocaleString("en-US")} sq ft` : ""].filter(Boolean).join(" · ");
@@ -74,6 +78,20 @@ const tooManyAsks = limiter(5); // piece and home inquiries
 const tooManyFollows = limiter(10); // follow confirmations sent
 
 // --- Invites (admin only) ---
+app.post("/api/welcome", needAdmin, async (req, res) => {
+  const b = req.body ?? {}, c: Record<string, string> = {};
+  for (const k of Object.keys(WELCOME_DEFAULT)) if (typeof b[k] === "string" && b[k].trim()) c[k] = b[k].trim().slice(0, 3000);
+  const value = JSON.stringify(c);
+  await db.insert(settings).values({ key: "welcome", value }).onConflictDoUpdate({ target: settings.key, set: { value } });
+  res.json({ ok: true });
+});
+
+app.post("/api/curators/:id/note", needAdmin, async (req, res) => {
+  const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 1000) : "";
+  await db.update(user).set({ inviteNote: note || null }).where(eq(user.id, req.params.id));
+  res.json({ ok: true });
+});
+
 app.post("/api/invites", needAdmin, async (req, res) => {
   const body = z.object({ email: z.email(), name: z.string().min(1), via: z.enum(["email", "text"]).optional(), note: z.string().trim().max(1000).optional() }).parse(req.body);
   const email = body.email.toLowerCase();
@@ -1070,7 +1088,7 @@ app.get("/signin/open", async (req, res) => {
       const email = v ? (JSON.parse(v.value) as { email?: string }).email : undefined;
       if (email) [who] = await db.select({ name: user.name, note: user.inviteNote }).from(user).where(eq(user.email, email.toLowerCase()));
     } catch { /* fall back to the general welcome */ }
-    return void res.set("X-Robots-Tag", "noindex").send(page("Welcome — Curators Row", welcomePage(form("Accept and step in"), who && { first: who.name.split(" ")[0], note: who.note, from: HOST })));
+    return void res.set("X-Robots-Tag", "noindex").send(page("Welcome — Curators Row", welcomePage(form("Accept and step in"), who && { first: who.name.split(" ")[0], note: who.note, from: HOST }, await welcomeCopy())));
   }
   res.set("X-Robots-Tag", "noindex").send(page("Sign in — Curators Row", `
     <header><div><h1>Welcome back</h1><p>Tap below to finish signing in on this device.</p></div></header>
@@ -1078,7 +1096,18 @@ app.get("/signin/open", async (req, res) => {
 });
 
 // Preview of the invite welcome, with no token, so it can be seen without a new invite.
-app.get("/welcome", (_req, res) => void res.set("X-Robots-Tag", "noindex").send(page("Welcome — Curators Row", welcomePage(`<a href="/signin"><button type="button">Accept and step in</button></a>`))));
+app.get("/welcome", async (req, res) => {
+  // An admin can preview a given curator's welcome, with their note, by ?u=<id>.
+  let who: { first: string; note: string | null; from: string } | undefined;
+  const id = typeof req.query.u === "string" ? req.query.u : "";
+  if (id) {
+    if (isAdminUser(await getUser(req).catch(() => null))) {
+      const [r] = await db.select({ name: user.name, note: user.inviteNote }).from(user).where(eq(user.id, id));
+      if (r) who = { first: r.name.split(" ")[0], note: r.note, from: HOST };
+    }
+  }
+  res.set("X-Robots-Tag", "noindex").send(page("Welcome — Curators Row", welcomePage(`<a href="/signin"><button type="button">Accept and step in</button></a>`, who, await welcomeCopy())));
+});
 
 app.get("/signin", (req, res) => {
   const next = safeNext(req.query.next);
@@ -1108,7 +1137,7 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
     return void res.status(403).send(page("Not allowed", `<div class="msg">This account isn't an admin.</div>`));
 
   const rows = await db.select({
-    id: user.id, name: user.name, email: user.email, createdAt: user.createdAt,
+    id: user.id, name: user.name, email: user.email, createdAt: user.createdAt, note: user.inviteNote,
     lastSeen: sql<Date | null>`max(${session.createdAt})`,
     channels: sql<number>`(select count(*)::int from ${channels} where ${channels.curatorId} = ${user.id})`,
   }).from(user).leftJoin(session, eq(session.userId, user.id)).where(sql`${user.email} not like ${"%@" + SAMPLE_DOMAIN}`).groupBy(user.id).orderBy(desc(user.createdAt));
@@ -1151,7 +1180,9 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
     const tiles = mine.map((c) => `<a class="mini" href="/c/${esc(c.slug)}">${c.cover ? `<img src="${esc(thumbOf(c.cover))}" alt="" loading="lazy">` : `<i></i>`}<b>${esc(c.title)}</b><span>${c.n} piece${c.n === 1 ? "" : "s"}</span></a>`).join("");
     return `<div class="cur"><div class="cur-head"><div><h2>${esc(r.name)}</h2><small>${r.id === u.id ? "You · " : ""}${esc(r.email)} · ${r.lastSeen ? `last in ${fmt(r.lastSeen)}` : "invite not opened yet"}</small></div>
       ${r.id === u.id ? "" : `<button class="resend ghost" data-name="${esc(r.name)}" data-email="${esc(r.email)}">${r.lastSeen ? "Resend link" : "Resend invite"}</button>`}</div>
-      ${tiles ? `<div class="minis">${tiles}</div>` : `<small>No channels yet.</small>`}</div>`;
+      ${tiles ? `<div class="minis">${tiles}</div>` : `<small>No channels yet.</small>`}
+      <details class="wel-edit"><summary>Welcome note</summary><textarea maxlength="1000" placeholder="Why you chose them. Shown on their welcome page.">${esc(r.note ?? "")}</textarea>
+        <div class="pair"><button type="button" class="note-save" data-id="${esc(r.id)}">Save note</button><a class="photo-pick" href="/welcome?u=${esc(r.id)}" target="_blank" rel="noopener">Preview ↗</a></div><small class="note-out"></small></details></div>`;
   }).join("");
 
   const callJs = `
@@ -1160,11 +1191,16 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
       return { ok: r.ok, j: await r.json().catch(() => ({})) };
     }`;
 
+  const wc = await welcomeCopy();
   if (onCurators) return void res.send(page("Curators — Curators Row", `
     <header style="padding:14px 0 12px"><small><a href="/admin">Admin</a> · Curators</small></header>
     <div class="msg"><h1>Curators</h1><p class="sub">${curSub}</p>
       <form id="inv" class="stack"><input name="name" placeholder="Name" required><input type="tel" name="phone" placeholder="Mobile"><input type="email" name="email" placeholder="Email (how they sign in)" required><textarea name="note" maxlength="1000" placeholder="A personal note: why you chose them (shown on their welcome page)"></textarea><div class="pair"><button>Text invite</button><button type="button" id="sendInv" class="ghost">Send invite</button></div></form>
       <p id="out"></p></div>
+    <div class="msg" style="border-top:1px solid var(--line)"><details class="wel-edit"><summary>Edit the welcome page</summary>
+      <form id="welForm" class="stack">${(Object.keys(WELCOME_DEFAULT) as (keyof WelcomeCopy)[]).map((k) => `<label><small>${({ title: "Title", intro: "Opening", why: "Why you (when there's no personal note)", standard: "The standard (above the five questions)", how: "How it works" } as const)[k]}</small>${k === "title" ? `<input name="title" value="${esc(wc.title)}">` : `<textarea name="${k}" rows="${k === "how" ? 7 : 4}">${esc(wc[k])}</textarea>`}</label>`).join("")}
+      <small>Leave a blank line between paragraphs. Empty a box to go back to the original words.</small>
+      <div class="pair"><button>Save</button><a class="photo-pick" href="/welcome" target="_blank" rel="noopener">Preview ↗</a></div><small id="welOut"></small></form></details></div>
     <div class="curs" id="curs">${list || `<div class="cur"><small>No curators yet.</small></div>`}</div>
     <script>
     ${callJs}
@@ -1199,6 +1235,18 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
       location.href = 'sms:' + phone + sep + 'body=' + encodeURIComponent(note);
       out.textContent = 'Messages should open with the invite ready. Send it from there.';
     });
+    document.getElementById('welForm').addEventListener('submit', async (e) => {
+      e.preventDefault(); const o = document.getElementById('welOut'); o.textContent = 'Saving…';
+      const { ok, j } = await call('POST', '/api/welcome', Object.fromEntries(new FormData(e.target)));
+      o.textContent = ok ? 'Saved.' : (j.error || 'Failed');
+    });
+    // Save a curator's welcome note in place.
+    document.querySelectorAll('.note-save').forEach((b) => b.addEventListener('click', async () => {
+      const box = b.closest('details'), o = box.querySelector('.note-out');
+      o.textContent = 'Saving…';
+      const { ok, j } = await call('POST', '/api/curators/' + b.dataset.id + '/note', { note: box.querySelector('textarea').value });
+      o.textContent = ok ? 'Saved.' : (j.error || 'Failed');
+    }));
     document.querySelectorAll('.resend').forEach((b) => b.addEventListener('click', () => invite(b.dataset.name, b.dataset.email)));
     </script>`));
 
