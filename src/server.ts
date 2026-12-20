@@ -1223,9 +1223,10 @@ app.get(["/admin", "/admin/curators"], async (req, res) => {
     });
     document.getElementById('welBtn').addEventListener('click', (e) => { const box = document.getElementById('welBox'); box.hidden = !box.hidden; e.target.setAttribute('aria-expanded', String(!box.hidden)); if (!box.hidden) box.scrollIntoView({ behavior: 'smooth' }); });
     document.getElementById('welForm').addEventListener('submit', async (e) => {
-      e.preventDefault(); const o = document.getElementById('welOut'); o.textContent = 'Saving…';
+      e.preventDefault(); const o = document.getElementById('welOut'); const btn = e.target.querySelector('button'); o.textContent = ''; btn.textContent = 'Saving…';
       const { ok, j } = await call('POST', '/api/welcome', Object.fromEntries(new FormData(e.target)));
-      o.textContent = ok ? 'Saved.' : (j.error || 'Failed');
+      btn.textContent = ok ? 'Saved' : 'Save'; if (!ok) o.textContent = j.error || 'Failed';
+      if (ok) setTimeout(() => { btn.textContent = 'Save'; }, 2000);
     });
     document.querySelectorAll('.resend').forEach((b) => b.addEventListener('click', () => invite(b.dataset.name, b.dataset.email)));
     </script>`));
