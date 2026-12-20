@@ -27,7 +27,7 @@ One digest per channel per day (default 5pm America/Chicago; set `DIGEST_HOUR` /
 
 ## Payments (Stripe Connect)
 
-There is no Buy button. Every piece page has an "Inquire about this piece" form; inquiries land in `/admin` under Inquiries. Sending an invitation emails the buyer a private `/buy/<token>` link and holds the piece for them for 48 hours at its listed price. Declining releases the hold. The buyer pays on Stripe; the money goes to the curator's connected Stripe account and Curators Row keeps `PLATFORM_FEE_PERCENT` (default 25). Curators connect their bank once from `/me` ("Set up payouts"). Each piece has a flat shipping price (0 = free). A piece is marked sold when payment succeeds; if the hold ends unpaid, it goes back to available.
+There is no Buy button. Every piece page has an "Inquire about this piece" form; inquiries land in `/admin` under Inquiries. Sending an invitation emails the buyer a private `/buy/<token>` link and holds the piece for them for 48 hours at its listed price. Declining releases the hold. The buyer pays on Stripe; the money goes to the curator's connected Stripe account and Curators Row keeps `PLATFORM_FEE_PERCENT` (default 25) of the piece price; shipping goes entirely to the curator. Curators connect their bank once from `/me` ("Set up payouts"). Each piece has a flat shipping price (0 = free). A piece is marked sold when payment succeeds; if the hold ends unpaid, it goes back to available.
 
 Railway variables (never commit these):
 - `STRIPE_SECRET_KEY` — test key first (`sk_test_…`), live key when ready

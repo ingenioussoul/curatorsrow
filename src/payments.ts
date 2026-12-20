@@ -409,7 +409,7 @@ export const paymentsRouter = (getUser: GetUser, isAdmin: (email: string) => boo
           ...(p!.shippingCents > 0 ? [{ quantity: 1, price_data: { currency: "usd", unit_amount: p!.shippingCents, product_data: { name: "Shipping" } } }] : []),
         ],
         shipping_address_collection: { allowed_countries: ["US"] },
-        payment_intent_data: { application_fee_amount: feeFor(total), transfer_data: { destination: p!.acct! }, metadata: { pieceId: p!.id, inquiryId: q.id } },
+        payment_intent_data: { application_fee_amount: feeFor(p!.priceCents!), transfer_data: { destination: p!.acct! }, metadata: { pieceId: p!.id, inquiryId: q.id } },
         metadata: { pieceId: p!.id, inquiryId: q.id },
         expires_at: Math.floor(Date.now() / 1000) + 30 * 60,
         success_url: `${BASE_URL}/p/${p!.id}?paid=1`,
@@ -417,7 +417,7 @@ export const paymentsRouter = (getUser: GetUser, isAdmin: (email: string) => boo
       });
       await db.insert(orders).values({
         id: randomUUID(), pieceId: p!.id, curatorId: p!.curatorId, pieceTitle: p!.title,
-        itemCents: p!.priceCents!, shippingCents: p!.shippingCents, feeCents: feeFor(total), stripeSessionId: s.id,
+        itemCents: p!.priceCents!, shippingCents: p!.shippingCents, feeCents: feeFor(p!.priceCents!), stripeSessionId: s.id,
       });
       res.json({ url: s.url });
     } catch (e) {
