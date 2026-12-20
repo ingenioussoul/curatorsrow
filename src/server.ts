@@ -53,6 +53,7 @@ const needAdmin = async (req: Request, res: Response, next: NextFunction) => {
 // Sold pieces go after everything still for sale; order is otherwise kept.
 const soldLast = <T extends { status: string | null }>(ps: T[]) => [...ps.filter((x) => x.status !== "sold"), ...ps.filter((x) => x.status === "sold")];
 const BROKERAGE = "TX Referral Alliance, Inc.";
+const LICENSE = "0798075"; // Christopher's Texas real estate license
 const HOST = process.env.HOST_NAME ?? "Christopher"; // the person every piece inquiry goes to
 const REFERRAL_FORM = "https://www.txreferralalliance.com/need-to-place-a-referral-click-here";
 const isAdminUser = (u: { email: string } | null) => !!u && ADMINS.includes(u.email.toLowerCase());
@@ -847,7 +848,7 @@ app.get("/p/:id", async (req, res) => {
           <textarea name="message" aria-label="Message" placeholder="Hi ${esc(p.curatorName.split(" ")[0])}, I'd like to know more about this home…" required maxlength="2000"></textarea>
           <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
           <button>Send inquiry</button></form><p id="askOut"></p>
-        <p class="fine">${esc(p.curatorName)}, a licensed agent with ${esc(BROKERAGE)}, reads every inquiry and introduces you to the listing agent.</p></div>`)
+        <p class="fine">${esc(p.curatorName)}, a licensed agent with ${esc(BROKERAGE)} (Texas license #${LICENSE}), reads every inquiry and introduces you to the listing agent.</p></div>`)
     : sold
     ? `<div class="ask"><h2>This piece has sold</h2><p>Follow <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a> to hear when ${esc(p.curatorName)} adds new pieces.</p></div>`
     : `<div class="ask"><h2>Inquire about this piece</h2>${p.priceCents == null ? `<p>This piece is part of ${esc(p.curatorName)}'s collection and isn't for sale. If it speaks to you, you're still welcome to send a note.</p>` : ""}
@@ -1061,7 +1062,7 @@ app.get("/healthz", async (_req, res) => {
 
 // --- Policy pages (linked in the footer) ---
 app.get("/standard", (_req, res) => void res.send(page("The standard — Curators Row", standardPage())));
-app.get("/fine-print", (_req, res) => void res.send(page("The fine print — Curators Row", finePrintPage())));
+app.get("/fine-print", async (_req, res) => void res.send(page("The fine print — Curators Row", finePrintPage((await homesOn()) ? { brokerage: BROKERAGE, license: LICENSE } : undefined))));
 for (const id of ["terms", "privacy", "refunds"]) app.get(`/${id}`, (_req, res) => res.redirect(301, `/fine-print#${id}`));
 
 // --- Sign-in + admin pages (HTML) ---

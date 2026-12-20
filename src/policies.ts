@@ -101,9 +101,10 @@ const terms = doc("terms", "Terms",
   <p>We may update these terms, and we'll post the new version here with its date. Continuing to use Curators Row means you accept it. These terms are governed by the laws of the State of Texas.</p>`);
 
 // Terms, privacy and refunds on one page. The old addresses redirect to their section.
-export const finePrintPage = () => `
+export const finePrintPage = (homes?: { brokerage: string; license: string }) => `
   <header><div><h1>The fine print</h1><p>Terms, privacy and refunds, in plain language.</p></div></header>
   <nav class="fp-nav">${[terms, privacy, refunds].map((x) => `<a href="#${x.id}">${x.title}</a>`).join("")}</nav>
   <div class="prose">${[terms, privacy, refunds].map((x) => `
     <section class="fp" id="${x.id}"><h2>${x.title}</h2><p class="fp-intro">${x.intro}</p>${x.body.replace(/<(\/?)h2>/g, "<$1h3>")}</section>`).join("")}
+  ${homes ? `<section class="fp" id="homes"><h2>Homes and referrals</h2><p>Curators Row doesn't sell homes. Christopher James is a licensed Texas real estate agent with ${homes.brokerage}, license #${homes.license}. When you inquire about a home, he introduces you to the listing agent, and he may be paid a referral fee by that agent's brokerage.</p></section>` : ""}
   <p class="fine">Last updated ${POLICY_UPDATED}. Questions: ${mail}.</p></div>`;
