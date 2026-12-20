@@ -920,7 +920,7 @@ h1{font:700 22px/1.2 var(--sans);text-transform:uppercase;letter-spacing:.03em;m
 app.post("/api/pieces/:id/inquiry", async (req, res) => {
   const b = z.object({
     email: z.email(), message: z.string().trim().min(2).max(2000), website: z.string().optional(),
-    name: z.string().trim().min(1).max(120).optional(), phone: z.string().trim().min(7).max(40).optional(), agent: z.enum(["yes", "no"]).optional(),
+    name: z.string().trim().min(1).max(120).optional(), phone: z.string().trim().max(40).transform((v) => v || undefined).refine((v) => !v || v.length >= 7, "Please check the phone number, or leave it blank.").optional(), agent: z.enum(["yes", "no"]).optional(),
   }).parse(req.body);
   if (b.website) return void res.json({ sent: true }); // hidden field filled in: a bot. Pretend it worked.
   if (tooManyAsks(req.ip ?? "unknown")) return void res.status(429).json({ error: "Too many messages. Please try again later." });
