@@ -829,11 +829,9 @@ app.get("/p/:id", async (req, res) => {
           <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
           <button>Send inquiry</button></form><p id="askOut"></p>
         <p class="fine">${esc(p.curatorName)}, a licensed agent with ${esc(BROKERAGE)}, reads every inquiry and introduces you to the listing agent.</p></div>`)
-    : p.priceCents == null && !sold
-    ? `<div class="ask"><h2>Not for sale</h2><p>This piece is part of ${esc(p.curatorName)}'s collection, shown here to be enjoyed. Follow <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a> to see what they add next.</p></div>`
     : sold
     ? `<div class="ask"><h2>This piece has sold</h2><p>Follow <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a> to hear when ${esc(p.curatorName)} adds new pieces.</p></div>`
-    : `<div class="ask"><h2>Inquire about this piece</h2>
+    : `<div class="ask"><h2>Inquire about this piece</h2>${p.priceCents == null ? `<p>This piece is part of ${esc(p.curatorName)}'s collection and isn't for sale. If it speaks to you, you're still welcome to send a note.</p>` : ""}
         <form id="ask" class="stack"><input name="name" placeholder="Your name" aria-label="Your name" required maxlength="120" autocomplete="name">
           <input type="email" name="email" placeholder="Your email" aria-label="Your email" required autocomplete="email">
           <input type="tel" name="phone" placeholder="Your phone (optional)" aria-label="Your phone (optional)" maxlength="40" autocomplete="tel">
@@ -928,7 +926,6 @@ app.post("/api/pieces/:id/inquiry", async (req, res) => {
   if (tooManyAsks(req.ip ?? "unknown")) return void res.status(429).json({ error: "Too many messages. Please try again later." });
   const p = await loadPiece(req.params.id);
   if (!p || (p.kind === "homes" && !(await canSeeHomes(req)))) return void res.status(404).json({ error: "Piece not found" });
-  if (p.kind !== "homes" && p.priceCents == null) return void res.status(400).json({ error: "This piece is not for sale." });
   if (p.kind === "homes") {
     // Home inquiries come to the admins, laid out in the order of the brokerage's referral form.
     if (!b.name || !b.phone || !b.agent) return void res.status(400).json({ error: "Please add your name, phone and whether you have an agent." });
