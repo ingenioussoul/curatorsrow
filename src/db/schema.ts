@@ -27,6 +27,12 @@ export const pieces = pgTable(
     channelId: text("channel_id").notNull().references(() => channels.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
     description: text("description"),
+    // piece: offered through Curators Row. find: something seen elsewhere (a shop, a site, a post, a photo), credited to its source.
+    kind: text("kind", { enum: ["piece", "find"] }).notNull().default("piece"),
+    sourceName: text("source_name"), // who or where it's from, e.g. a shop, a maker, "Private collection"
+    sourceUrl: text("source_url"),
+    // Nothing goes public until an admin approves it; admins' own additions are approved as they're added.
+    approval: text("approval", { enum: ["pending", "approved", "declined"] }).notNull().default("approved"),
     priceCents: integer("price_cents"),
     imageUrl: text("image_url").notNull(),
     imageSource: text("image_source"), // the uncropped photo, when the curator has reframed it
