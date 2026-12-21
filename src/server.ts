@@ -16,6 +16,7 @@ import { IMG_FILE, IMG_PATH, deletePhoto, getPhoto, reframePhoto, refitCutout, s
 import { CLIENT_JS, ICON, esc, heartBtn, markFollowing, money, page, tile, wall } from "./views.js";
 import { button, emailShell, p as para } from "./emailTemplate.js";
 import { finePrintPage } from "./policies.js";
+import { fetchPublic, readPreview } from "./unfurl.js";
 import { standardPage, welcomePage, WELCOME_DEFAULT, type WelcomeCopy } from "./standard.js";
 import { payoutStatus, paymentsRouter, stripeWebhook } from "./payments.js";
 import { FEE_PERCENT, stripeReady, stripeTestMode, webhookReady } from "./stripe.js";
@@ -147,6 +148,39 @@ app.post("/api/channels/:id/pieces", needCurator, async (req, res) => {
   const approval = isAdminUser(res.locals.user) ? "approved" as const : "pending" as const;
   const [row] = await db.insert(pieces).values({ id: randomUUID(), channelId: ch.id, ...base, ...home, ...find, approval }).returning();
   res.status(201).json(row);
+});
+
+// --- Links into finds: read a page's preview and keep a copy of its photo ---
+const tooManyReads = limiter(60);
+app.post("/api/unfurl", needCurator, async (req, res) => {
+  const b = z.object({ url: z.string().trim().min(4).max(2000) }).parse(req.body);
+  if (tooManyReads(res.locals.user.id)) return void res.status(429).json({ error: "Too many links at once. Try again in a little while." });
+  const raw = /^https?:\/\//i.test(b.url) ? b.url : `https://${b.url}`;
+  let pv;
+  try { pv = await readPreview(raw); }
+  catch (e) { return void res.status(400).json({ error: `Couldn't read that link. ${(e as Error).message} You can still add the find by hand.` }); }
+  let imageUrl: string | null = null;
+  if (pv.image) {
+    try {
+      const img = await fetchPublic(pv.image, "image/*", 15_000_000);
+      imageUrl = storageReady ? await savePhoto(img.buf) : pv.image;
+    } catch { imageUrl = storageReady ? null : pv.image; }
+  }
+  res.json({ url: pv.url, title: pv.title ?? "", description: pv.description ?? "", siteName: pv.siteName ?? "", imageUrl });
+});
+
+// Share from a phone (Android, once Curators Row is added to the home screen): the link opens Studio, ready to add.
+app.get("/manifest.webmanifest", (_req, res) => {
+  res.type("application/manifest+json").send(JSON.stringify({
+    name: "Curators Row", short_name: "Curators Row", start_url: "/me", display: "standalone", background_color: "#f4f1ea", theme_color: "#f4f1ea",
+    icons: [{ src: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
+    share_target: { action: "/share", method: "GET", params: { title: "title", text: "text", url: "url" } },
+  }));
+});
+app.get("/share", (req, res) => {
+  const q = (k: string) => (typeof req.query[k] === "string" ? (req.query[k] as string) : "");
+  const link = q("url") || /https?:\/\/\S+/.exec(q("text"))?.[0] || "";
+  res.redirect(link ? `/me?share=${encodeURIComponent(link)}` : "/me");
 });
 
 // --- Photos: upload (curators) and serve (public, cached forever; filenames are random UUIDs) ---
@@ -623,10 +657,32 @@ app.get("/me", async (req, res) => {
         if (fnd) srcName.setAttribute('required', ''); else srcName.removeAttribute('required');
         srcUrl.hidden = !fnd; priceIn.hidden = fnd; shipIn.hidden = fnd;
         f.querySelectorAll('[data-piece]').forEach((el) => { el.style.display = fnd ? 'none' : ''; });
-        f.querySelector(':scope > button').textContent = fnd ? 'Add find' : 'Add piece';
+        f.querySelector(':scope > button:not(.ghost)').textContent = fnd ? 'Add find' : 'Add piece';
       };
+      // Paste (or share) a link: the page's title, photo and site fill the form as a find, ready to edit.
+      const linkIn = h('input', { type: 'url', placeholder: 'Paste a link to a find (a shop, a post, a page)', 'aria-label': 'Link to a find' });
+      const linkMsg = h('small', { class: 'tip' });
+      const readLink = async () => {
+        const v = linkIn.value.trim(); if (!v) return;
+        linkMsg.textContent = 'Reading the link…'; linkBtn.disabled = true;
+        try {
+          const j = await api('POST', '/api/unfurl', { url: v });
+          kindSel.value = 'find'; kindSel.onchange();
+          const set = (n, val) => { const el = f.querySelector('[name="' + n + '"]'); if (el && val && !el.value) el.value = val; };
+          set('title', j.title); set('sourceName', j.siteName); set('description', j.description);
+          srcUrl.value = j.url;
+          if (j.imageUrl && ME.storageReady) {
+            urls = { originalUrl: j.imageUrl, cutoutUrl: null }; upload = Promise.resolve(urls);
+            file.removeAttribute('required'); keepRow.hidden = true; show(); status.textContent = 'Photo from the link. Choose another to replace it.';
+          } else if (j.imageUrl) set('imageUrl', j.imageUrl);
+          linkMsg.textContent = j.imageUrl ? 'Filled in from the link. Check the words before adding.' : 'Filled in from the link, but it had no photo. Add one below.';
+        } catch (err) { linkMsg.textContent = err.message; }
+        linkBtn.disabled = false;
+      };
+      const linkBtn = h('button', { type: 'button', class: 'ghost', onclick: readLink }, 'Read link');
+      linkIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); readLink(); } });
       const f = h('form', { class: 'stack', onsubmit: async (e) => {
-        e.preventDefault(); const d = new FormData(f); const btn = f.querySelector('button'); btn.disabled = true;
+        e.preventDefault(); const d = new FormData(f); const btn = f.querySelector(':scope > button:not(.ghost)'); btn.disabled = true;
         const price = parseFloat(d.get('price')); const ship = parseFloat(d.get('shipping'));
         try {
           let imageUrl = d.get('imageUrl');
@@ -651,6 +707,8 @@ app.get("/me", async (req, res) => {
           reload();
         } catch (err) { out.textContent = err.message; btn.disabled = false; }
       } },
+        home ? null : h('div', { class: 'pair', style: 'grid-template-columns:1fr auto' }, linkIn, linkBtn),
+        home ? null : linkMsg,
         home ? null : kindSel,
         h('input', { name: 'title', placeholder: 'Title', required: '' }),
         ME.storageReady ? file : h('input', { name: 'imageUrl', type: 'url', placeholder: 'Photo link (https://…)', required: '' }),
@@ -674,7 +732,9 @@ app.get("/me", async (req, res) => {
         ] : []),
         h(home ? 'textarea' : 'input', { name: 'description', placeholder: home ? 'About the home (optional)' : 'Details (optional)' }),
         h('button', {}, home ? 'Add home' : 'Add piece'), out);
-      return h('details', {}, h('summary', {}, home ? '+ Add a home' : '+ Add a piece or find'), f);
+      const box = h('details', {}, h('summary', {}, home ? '+ Add a home' : '+ Add a piece or find'), f);
+      box.share = (link) => { box.open = true; linkIn.value = link; readLink(); box.scrollIntoView({ behavior: 'smooth' }); };
+      return box;
     }
 
     function chanHead(ch) {
@@ -803,13 +863,18 @@ app.get("/me", async (req, res) => {
       document.getElementById('chKind').hidden = !me.isAdmin;
       const root = document.getElementById('channels'); root.replaceChildren();
       if (!me.channels.length) root.append(h('div', { class: 'msg' }, h('small', {}, 'No channels yet. Create your first one above.')));
+      const shared = new URLSearchParams(location.search).get('share');
+      let shareTo = null;
       for (const ch of me.channels) {
+        const form = addPieceForm(ch, render);
+        if (shared && !shareTo && ch.kind !== 'homes') shareTo = form;
         root.append(h('section', { class: 'chan' },
           chanHead(ch),
-          addPieceForm(ch, render),
+          form,
           ...ch.pieces.map((p) => pieceRow(p, render, ch.kind === 'homes')),
           ch.pieces.length ? null : h('small', { class: 'empty' }, 'Nothing in this channel yet.')));
       }
+      if (shareTo) { history.replaceState(null, '', '/me'); shareTo.share(shared); }
     }
 
     document.getElementById('nameForm').addEventListener('submit', async (e) => {
