@@ -177,9 +177,26 @@ app.get("/manifest.webmanifest", (_req, res) => {
     share_target: { action: "/share", method: "GET", params: { title: "title", text: "text", url: "url" } },
   }));
 });
+// iPhone can't share to a website, so a three-step Shortcut does it: it shows in the share sheet and opens /share.
+app.get("/share/iphone", (_req, res) => {
+  const target = `${BASE_URL}/share?url=`;
+  res.send(page("Share from iPhone — Curators Row", `
+    <header><div><h1>Share from iPhone</h1><p>Set this up once, in about two minutes. After that, Curators Row appears in the share sheet in Safari, Instagram and other apps that share links.</p></div></header>
+    <div class="msg"><ol class="steps" style="padding-left:20px;line-height:1.8;max-width:560px">
+      <li>Open the <b>Shortcuts</b> app and tap <b>+</b>. Name it <b>Curators Row</b>.</li>
+      <li>Tap the <b>ⓘ</b> (Details) and turn on <b>Show in Share Sheet</b>. Set it to receive <b>URLs</b> and <b>Text</b>.</li>
+      <li>Add the action <b>URL</b>. Paste this, then tap after <code>url=</code> and insert the <b>Shortcut Input</b> variable:
+        <div class="pair" style="display:grid;grid-template-columns:1fr auto;gap:10px;margin:10px 0"><input id="tgt" readonly value="${esc(target)}"><button type="button" class="ghost" onclick="navigator.clipboard.writeText(document.getElementById('tgt').value).then(()=>{this.textContent='Copied'})">Copy</button></div></li>
+      <li>Add the action <b>Open URLs</b>. Tap <b>Done</b>.</li>
+    </ol>
+    <p>To use it: on any page or post, tap <b>Share</b>, then <b>Curators Row</b>. Studio opens with the find filled in. Check the words, pick the photo, and add it. It waits for approval like everything else.</p>
+    <p class="sub"><a href="/me">Back to Studio</a></p></div>`));
+});
+
 app.get("/share", (req, res) => {
   const q = (k: string) => (typeof req.query[k] === "string" ? (req.query[k] as string) : "");
-  const link = q("url") || /https?:\/\/\S+/.exec(q("text"))?.[0] || "";
+  // The iPhone Shortcut may pass shared text with words around the link: keep just the link.
+  const link = /https?:\/\/\S+/.exec(`${q("url")} ${q("text")}`)?.[0] || "";
   res.redirect(link ? `/me?share=${encodeURIComponent(link)}` : "/me");
 });
 
@@ -709,6 +726,7 @@ app.get("/me", async (req, res) => {
       } },
         home ? null : h('div', { class: 'pair', style: 'grid-template-columns:1fr auto' }, linkIn, linkBtn),
         home ? null : linkMsg,
+        home ? null : h('small', { class: 'tip' }, h('a', { href: '/share/iphone' }, 'Share to Curators Row from your iPhone')),
         home ? null : kindSel,
         h('input', { name: 'title', placeholder: 'Title', required: '' }),
         ME.storageReady ? file : h('input', { name: 'imageUrl', type: 'url', placeholder: 'Photo link (https://…)', required: '' }),
