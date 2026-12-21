@@ -307,7 +307,15 @@ app.get("/api/session", async (req, res) => {
     const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(orders).where(and(eq(orders.curatorId, u.id), eq(orders.status, "paid"), sql`${orders.shippedAt} is null`));
     toShip = r.n;
   }
-  res.json({ in: !!u, admin: !!u && ADMINS.includes(u.email.toLowerCase()), toShip });
+  const admin = !!u && ADMINS.includes(u.email.toLowerCase());
+  // New inquiries waiting on the admin, on pieces still for sale: the number beside Admin in the menu.
+  let toAnswer = 0;
+  if (admin) {
+    const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(inquiries).innerJoin(pieces, eq(pieces.id, inquiries.pieceId))
+      .where(and(eq(inquiries.status, "new"), sql`${pieces.status} <> 'sold'`));
+    toAnswer = r.n;
+  }
+  res.json({ in: !!u, admin, toShip, toAnswer });
 });
 
 app.get("/api/me", needCurator, async (_req, res) => {
@@ -1174,7 +1182,7 @@ app.get("/admin", async (req, res) => {
     const sameYear = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric" });
     return new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric", ...(sameYear.format(d) === sameYear.format(new Date()) ? {} : { year: "numeric" }) }).format(new Date(d));
   };
-  // Your own row is pinned first on the Curators page; everyone else follows, newest first.
+  // Your own row is pinned first in the Curators section; everyone else follows, newest first.
   const ordered = [...rows.filter((r) => r.id === u.id), ...rows.filter((r) => r.id !== u.id)];
   const list = ordered.map((r) => {
     const mine = chRows.filter((c) => c.curatorId === r.id);
