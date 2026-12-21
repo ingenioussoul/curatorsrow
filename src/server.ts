@@ -1199,6 +1199,7 @@ app.get("/admin", async (req, res) => {
     }`;
 
   const wc = await welcomeCopy();
+  const hOn = await homesOn();
   const curatorsHtml = `
     <div class="msg" id="curators" style="border-top:1px solid var(--line)"><h2>Curators</h2><p class="sub">${curSub}</p>
       <form id="inv" class="stack"><input name="name" placeholder="Name" required><input type="tel" name="phone" placeholder="Mobile (to text the invite)"><input type="email" name="email" placeholder="Email (how they sign in)" required><textarea name="note" maxlength="1000" placeholder="A personal note: why you chose them (shown on their welcome page)"></textarea><div class="pair"><button>Invite</button><button type="button" id="welBtn" class="ghost" aria-controls="welBox" aria-expanded="false">Edit note</button></div></form>
@@ -1246,6 +1247,15 @@ app.get("/admin", async (req, res) => {
     <header><div><h1>Admin</h1><p>Inquiries waiting on you, and the curators you've invited.</p></div></header>
     <div class="msg" id="inquiries"><h2>Inquiries</h2><p class="sub">Send an invitation and the piece is held for that buyer for 48 hours, at its listed price.</p><div id="iqs"></div></div>
     ${curatorsHtml}
+    <div class="msg" id="homes" style="border-top:1px solid var(--line)"><h2>Homes</h2><p class="sub">${hOn ? "Homes are public, inquire only." : "Homes are hidden from everyone but you."}</p>
+      <button id="homesBtn" class="ghost" data-on="${hOn}">${hOn ? "Turn homes off" : "Turn homes on"}</button></div>
+    <script>
+    document.getElementById('homesBtn').addEventListener('click', async (e) => {
+      const b = e.target; b.disabled = true;
+      const { ok } = await call('POST', '/api/admin/homes', { on: b.dataset.on !== 'true' });
+      if (ok) location.reload(); else { b.disabled = false; b.textContent = 'Failed, try again'; }
+    });
+    </script>
     <script>
     ${CLIENT_JS}
     ${callJs}
