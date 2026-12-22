@@ -556,7 +556,7 @@ app.get("/me", async (req, res) => {
             'Photos' + (p.photos && p.photos.length ? ' (' + (p.photos.length + 1) + ')' : '')) : '',
           h('a', { href: '/p/' + p.id + '/sheet', target: '_blank' }, 'Tear sheet'),
           h('button', { class: 'ghost', onclick: async () => { try { await api('PATCH', '/api/pieces/' + p.id, { status: p.status === 'sold' ? 'available' : 'sold' }); reload(); } catch (err) { alert(err.message); } } }, p.status === 'sold' ? 'Mark available' : 'Mark sold'),
-          h('button', { class: 'ghost', onclick: async () => { if (!confirm('Delete "' + p.title + '"?')) return; try { await api('DELETE', '/api/pieces/' + p.id); reload(); } catch (err) { alert(err.message); } } }, 'Delete')),
+          iconBtn('${ICON.trash}', 'Delete ' + p.title, async () => { if (!confirm('Delete "' + p.title + '"?')) return; try { await api('DELETE', '/api/pieces/' + p.id); reload(); } catch (err) { alert(err.message); } })),
         h('div', { class: 'edit-slot' }, editBox));
     }
 
