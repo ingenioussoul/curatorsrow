@@ -381,7 +381,8 @@ app.patch("/api/pieces/:id", needCurator, async (req, res) => {
     imageUrl: z.string().regex(IMG_PATH).optional(),
     imageSource: z.string().regex(IMG_PATH).optional(),
     photos: z.array(z.string().regex(IMG_PATH)).max(5).optional(), // extra photos after the cover, in order
-  }).parse(req.body);
+    cover: z.string().regex(IMG_PATH).optional(), // a newly uploaded photo to replace the cover
+  }).refine((v) => !v.cover || Object.keys(v).length === 1, "Replace the cover on its own").parse(req.body);
   if (!(await ownedPiece(req.params.id, res.locals.user.id))) return void res.status(404).json({ error: "Piece not found" });
   let oldPhoto: string | null = null, dropped: string[] = [];
   if (b.photos) {
@@ -395,6 +396,17 @@ app.patch("/api/pieces/:id", needCurator, async (req, res) => {
     if (cur.imageUrl !== source && cur.imageUrl !== b.imageUrl) oldPhoto = cur.imageUrl;
   }
   if (!Object.keys(b).length) return void res.status(400).json({ error: "Nothing to change" });
+  if (b.cover) {
+    // Replaced photos are deleted, so a photo any piece already uses can't become a second piece's cover.
+    const [used] = await db.select({ id: pieces.id }).from(pieces)
+      .where(sql`${pieces.imageUrl} = ${b.cover} or ${pieces.imageSource} = ${b.cover} or ${pieces.photos} @> ${JSON.stringify([b.cover])}::jsonb`).limit(1);
+    if (used) return void res.status(400).json({ error: "That photo is already in use" });
+    const [cur] = await db.select({ imageUrl: pieces.imageUrl, imageSource: pieces.imageSource }).from(pieces).where(eq(pieces.id, req.params.id));
+    const [row] = await db.update(pieces).set({ imageUrl: b.cover, imageSource: null }).where(eq(pieces.id, req.params.id)).returning();
+    await deletePhoto(cur.imageUrl);
+    if (cur.imageSource) await deletePhoto(cur.imageSource);
+    return void res.json(row);
+  }
   if (b.status === "available") {
     const [paid] = await db.select({ id: orders.id }).from(orders).where(and(eq(orders.pieceId, req.params.id), eq(orders.status, "paid")));
     if (paid) return void res.status(409).json({ error: "This piece was paid for, so it stays sold. If the sale is cancelled, the refund puts it back on sale." });
@@ -494,8 +506,8 @@ app.get("/me", async (req, res) => {
     }
     const ownPhoto = (u) => String(u || '').startsWith('/img/');
 
-    // Extra photos after the cover (up to 5): pick several at once, each saves as soon as it's ready. Reorder and remove too.
-    function photosPanel(p, reload, close) {
+    // The cover, which can be replaced, then up to 5 more: pick several at once, each saves as soon as it's ready. Reorder and remove too.
+    function photosPanel(p, reload, close, home) {
       const MAX = 5;
       let list = (p.photos || []).slice(), busy = false;
       const box = h('div', { class: 'photos-panel' }), msg = h('small', { role: 'status' });
@@ -507,15 +519,36 @@ app.get("/me", async (req, res) => {
       const move = (i, d) => { const n = list.slice(); const [x] = n.splice(i, 1); n.splice(i + d, 0, x); save(n); };
       const keep = h('input', { type: 'checkbox' });
       const keepRow = h('label', { class: 'keep' }, keep, ' Keep the original backgrounds');
+      const upload = async (photo) => {
+        const up = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': photo.type || 'application/octet-stream' }, body: photo });
+        const uj = await up.json().catch(() => ({})); if (!up.ok) throw new Error(uj.error || 'Upload failed');
+        return uj;
+      };
+      const replaceCover = async (photo) => {
+        const whole = home || keep.checked; let note;
+        busy = true; draw(); msg.textContent = 'Replacing the cover…';
+        try {
+          const uj = await upload(photo), url = whole || !uj.cutoutUrl ? uj.originalUrl : uj.cutoutUrl;
+          await api('PATCH', '/api/pieces/' + p.id, { cover: url });
+          p.imageUrl = url; p.imageSource = null;
+          const row = box.closest('.prow'); if (row) row.querySelector('img').src = thumb(url);
+          note = 'Cover replaced.' + (!whole && !uj.cutoutUrl ? ' The background couldn’t be removed cleanly, so the original is used.' : '');
+        } catch (err) { note = 'The cover wasn’t replaced: ' + err.message; }
+        busy = false; draw(); msg.textContent = note;
+      };
+      const coverTile = () => {
+        const file = h('input', { type: 'file', accept: 'image/*', class: 'sr', 'aria-label': 'Replace the cover', onchange: () => { if (file.files[0]) replaceCover(file.files[0]); } });
+        return h('div', { class: 'ph' }, h('img', { src: thumb(p.imageUrl), alt: 'Cover' }),
+          busy ? null : h('div', { class: 'ph-acts' }, h('span', { class: 'soft' }, 'Cover'), h('label', { class: 'ph-swap' }, file, 'Replace')));
+      };
       const addAll = async (files) => {
-        const room = MAX - list.length, batch = files.slice(0, room), whole = keep.checked;
+        const room = MAX - list.length, batch = files.slice(0, room), whole = home || keep.checked;
         let added = 0, kept = 0; const failed = [];
         busy = true; draw();
         for (const [i, photo] of batch.entries()) {
           msg.textContent = 'Adding photo ' + (i + 1) + ' of ' + batch.length + '…';
           try {
-            const up = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': photo.type || 'application/octet-stream' }, body: photo });
-            const uj = await up.json().catch(() => ({})); if (!up.ok) throw new Error(uj.error || 'Upload failed');
+            const uj = await upload(photo);
             if (!whole && !uj.cutoutUrl) kept++;
             await store(list.concat(whole || !uj.cutoutUrl ? uj.originalUrl : uj.cutoutUrl)); added++;
           } catch (err) { failed.push(err.message); }
@@ -530,18 +563,18 @@ app.get("/me", async (req, res) => {
       };
       const adder = () => {
         const file = h('input', { type: 'file', accept: 'image/*', multiple: '', 'aria-label': 'Choose photos', onchange: () => { if (file.files.length) addAll([...file.files]); } });
-        return h('div', { class: 'stack' }, keepRow, file);
+        return h('div', { class: 'stack' }, file);
       };
       const draw = () => {
         box.replaceChildren(
-          h('p', { class: 'tip' }, list.length ? 'The cover comes first; these follow in this order.' : 'Add up to 5 more photos: details, the back, a maker’s mark. You can choose several at once.'),
-          h('div', { class: 'ph-list' }, ...list.map((u, i) => h('div', { class: 'ph' },
+          h('p', { class: 'tip' }, list.length ? 'The cover comes first; the rest follow in this order.' : home ? 'Replace the cover, or add up to 5 more photos. You can choose several at once.' : 'Replace the cover, or add up to 5 more photos: details, the back, a maker’s mark. You can choose several at once.'),
+          h('div', { class: 'ph-list' }, coverTile(), ...list.map((u, i) => h('div', { class: 'ph' },
             h('img', { src: thumb(u), alt: '' }),
             busy ? null : h('div', { class: 'ph-acts' },
               i ? h('a', { href: '#', 'aria-label': 'Move earlier', onclick: (e) => { e.preventDefault(); move(i, -1); } }, '←') : '',
               i < list.length - 1 ? h('a', { href: '#', 'aria-label': 'Move later', onclick: (e) => { e.preventDefault(); move(i, 1); } }, '→') : '',
               h('a', { href: '#', onclick: (e) => { e.preventDefault(); if (confirm('Remove this photo?')) save(list.filter((_, j) => j !== i)); } }, 'Remove'))))),
-          list.length < MAX && !busy ? adder() : '', msg,
+          busy || home ? '' : keepRow, list.length < MAX && !busy ? adder() : '', msg,
           busy ? '' : h('div', { class: 'pe-act' }, h('a', { href: '#', onclick: (e) => { e.preventDefault(); close(); reload(); } }, 'Done')));
       };
       draw(); return box;
@@ -590,7 +623,7 @@ app.get("/me", async (req, res) => {
           const source = p.imageSource || p.imageUrl;
           editBox.replaceChildren(framer(source, async (url) => { await api('PATCH', '/api/pieces/' + p.id, { imageUrl: url, imageSource: source }); reload(); }, closeEdit));
         }],
-        ME.storageReady && [p.photos && p.photos.length ? 'Add or edit photos' : 'Add photos', () => editBox.replaceChildren(photosPanel(p, reload, closeEdit))],
+        ME.storageReady && ['Add or change photos', () => editBox.replaceChildren(photosPanel(p, reload, closeEdit, home))],
         [p.status === 'sold' ? 'Mark available' : 'Mark sold', () => attempt('PATCH', { status: p.status === 'sold' ? 'available' : 'sold' })],
         ['Delete', () => { if (confirm('Delete "' + p.title + '"?')) attempt('DELETE'); }],
       ], closeEdit);
