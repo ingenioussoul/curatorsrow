@@ -341,7 +341,7 @@ export const paymentsRouter = (getUser: GetUser, isAdmin: (email: string) => boo
     const rows = await db.select({
       id: inquiries.id, name: inquiries.name, email: inquiries.email, phone: inquiries.phone, message: inquiries.message,
       status: inquiries.status, token: inquiries.token, heldUntil: inquiries.heldUntil, createdAt: inquiries.createdAt,
-      pieceId: pieces.id, title: pieces.title, imageUrl: pieces.imageUrl, priceCents: pieces.priceCents, pieceStatus: pieces.status, curator: user.name,
+      pieceId: pieces.id, kind: pieces.kind, title: pieces.title, imageUrl: pieces.imageUrl, priceCents: pieces.priceCents, pieceStatus: pieces.status, curator: user.name,
       paidCents: sql<number | null>`(select o.item_cents + o.shipping_cents from ${orders} o where o.piece_id = ${pieces.id} and o.status = 'paid' limit 1)`,
       feeCents: sql<number | null>`(select o.fee_cents from ${orders} o where o.piece_id = ${pieces.id} and o.status = 'paid' limit 1)`,
     }).from(inquiries).innerJoin(pieces, eq(pieces.id, inquiries.pieceId)).innerJoin(channels, eq(channels.id, pieces.channelId)).innerJoin(user, eq(user.id, channels.curatorId))
