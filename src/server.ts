@@ -645,6 +645,12 @@ app.get("/me", async (req, res) => {
       return h('details', {}, h('summary', {}, home ? '+ Add a home' : '+ Add a piece'), f);
     }
 
+    // svg is one of our own ICON strings; the label is what screen readers and the hover tip say.
+    function iconBtn(svg, label, onclick) {
+      const b = h('button', { type: 'button', class: 'ib soft', 'aria-label': label, title: label, onclick });
+      b.innerHTML = svg; return b;
+    }
+
     function chanHead(ch) {
       const box = h('div', { class: 'chead' });
       const show = () => {
@@ -653,8 +659,8 @@ app.get("/me", async (req, res) => {
             ch.kind === 'homes' ? h('small', {}, ME.homesOn ? 'Homes · public, inquire only' : 'Homes · hidden until you turn on homes in Admin') : null),
           h('div', { class: 'acts' },
             h('a', { href: '/c/' + ch.slug, target: '_blank' }, 'View ↗'),
-            h('button', { class: 'ghost', onclick: edit }, 'Edit'),
-            h('button', { class: 'ghost', onclick: remove }, 'Delete')));
+            iconBtn('${ICON.pencil}', 'Edit ' + ch.title, edit),
+            iconBtn('${ICON.trash}', 'Delete ' + ch.title, remove)));
       };
       const edit = () => {
         const out = h('p', {});
