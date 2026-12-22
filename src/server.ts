@@ -629,7 +629,7 @@ app.get("/me", async (req, res) => {
         ME.storageReady ? frameSlot : null,
         h('input', { name: 'price', type: 'number', min: '0', step: '0.01', placeholder: home ? 'Price in dollars' : 'Price in dollars (optional)', inputmode: 'decimal' }),
         home ? null : h('input', { name: 'shipping', type: 'number', min: '0', step: '0.01', placeholder: 'Shipping in dollars (0 or blank = free)', inputmode: 'decimal' }),
-        home ? null : h('small', { class: 'tip' }, 'Not sure what to charge? Get a quote first: Lugg at lugg.com, or email hello@curatorsrow.com for The Art of Moving or JV Chandelier Services. The buyer pays you this amount; you pay the shipper.'),
+        home ? null : h('small', { class: 'tip' }, 'Not sure what to charge? Get a quote from our recommended shippers first: Lugg at lugg.com, or email hello@curatorsrow.com for The Art of Moving or JV Chandelier Services. The buyer pays you this amount; you pay the shipper.'),
         ...(home ? [
           h('input', { name: 'area', placeholder: 'Area, e.g. Preston Hollow, Dallas', maxlength: '80' }),
           h('div', { class: 'pair', style: 'grid-template-columns:1fr 1fr 1fr' },
