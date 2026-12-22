@@ -39,10 +39,10 @@ const privacy = doc("privacy", "Privacy",
 
   <h2>What we collect</h2>
   <ul>
-    <li><b>If you follow a channel:</b> your email address, so we can confirm your follow and send the channel's daily update. Every update has an unsubscribe link.</li>
+    <li><b>If you follow a collection:</b> your email address, so we can confirm your follow and send the collection's daily update. Every update has an unsubscribe link.</li>
     <li><b>If you inquire about a piece:</b> your name, email, phone (if you give it) and message, read by Curators Row so we can reply. Inquiries about a home go to its listing curator.</li>
     <li><b>If you buy a piece:</b> your name, email, and shipping address, which we pass to the curator so they can ship it. Your card details go to Stripe, our payment provider. We never see or store your card number.</li>
-    <li><b>If you are a curator:</b> your name, email, your channels and photos, and your sales. Your identity and bank details are collected and held by Stripe so you can be paid.</li>
+    <li><b>If you are a curator:</b> your name, email, your collections and photos, and your sales. Your identity and bank details are collected and held by Stripe so you can be paid.</li>
   </ul>
 
   <h2>Who else sees it</h2>
@@ -62,12 +62,12 @@ const privacy = doc("privacy", "Privacy",
   <p>We keep order records for as long as tax and accounting rules require. Follower emails are kept until you unsubscribe. Other information is kept while it is needed to run the service.</p>
 
   <h2>Your choices</h2>
-  <p>You can unsubscribe from any channel with the link in its emails. To see, correct or delete the information we hold about you, email ${mail}. We'll act on it unless we must keep something for legal or accounting reasons.</p>`);
+  <p>You can unsubscribe from any collection with the link in its emails. To see, correct or delete the information we hold about you, email ${mail}. We'll act on it unless we must keep something for legal or accounting reasons.</p>`);
 
 const terms = doc("terms", "Terms",
   "The rules for using Curators Row, as a visitor, a buyer or a curator.",
   `<h2>What Curators Row is</h2>
-  <p>Curators Row is an invite-only marketplace for home furnishings and lighting, operated by Ingenious Soul. Curators, who are independent sellers and not employees or agents of ours, list pieces in channels. We provide the site, the checkout and the emails.</p>
+  <p>Curators Row is an invite-only marketplace for home furnishings and lighting, operated by Ingenious Soul. Curators, who are independent sellers and not employees or agents of ours, list pieces in collections. We provide the site, the checkout and the emails.</p>
 
   <h2>For everyone</h2>
   <ul>

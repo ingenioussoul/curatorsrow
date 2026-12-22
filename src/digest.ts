@@ -22,8 +22,8 @@ function emailHtml(curator: string, ch: { title: string; slug: string }, items: 
   return emailShell({
     preview: `${items.length} new piece${items.length === 1 ? "" : "s"} from ${curator}`,
     heading: ch.title, sub: `New from ${curator} · ${items.length} piece${items.length === 1 ? "" : "s"}`,
-    body: `<table width="100%" cellspacing="0" cellpadding="0" style="table-layout:fixed;margin:0 -6px">${rows.join("")}</table>${button("See the whole channel", link)}`,
-    footer: `You follow this channel on Curators Row. <a href="${unsub}" style="color:#7b775f">Unsubscribe</a>`,
+    body: `<table width="100%" cellspacing="0" cellpadding="0" style="table-layout:fixed;margin:0 -6px">${rows.join("")}</table>${button("See the whole collection", link)}`,
+    footer: `You follow this collection on Curators Row. <a href="${unsub}" style="color:#7b775f">Unsubscribe</a>`,
   });
 }
 

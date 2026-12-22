@@ -110,7 +110,7 @@ const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").repla
 
 app.post("/api/channels", needCurator, async (req, res) => {
   const b = z.object({ title: z.string().min(1), description: z.string().optional(), kind: z.enum(["pieces", "homes"]).optional() }).parse(req.body);
-  if (b.kind === "homes" && !isAdminUser(res.locals.user)) return void res.status(403).json({ error: "Only an admin can create a homes channel." });
+  if (b.kind === "homes" && !isAdminUser(res.locals.user)) return void res.status(403).json({ error: "Only an admin can create a homes collection." });
   const slug = `${slugify(b.title)}-${randomBytes(2).toString("hex")}`;
   const [row] = await db.insert(channels).values({ id: randomUUID(), curatorId: res.locals.user.id, slug, ...b }).returning();
   res.status(201).json(row);
@@ -134,7 +134,7 @@ app.post("/api/channels/:id/pieces", needCurator, async (req, res) => {
   }).parse(req.body);
   const [ch] = await db.select().from(channels)
     .where(and(eq(channels.id, req.params.id), eq(channels.curatorId, res.locals.user.id)));
-  if (!ch) return void res.status(404).json({ error: "Channel not found" });
+  if (!ch) return void res.status(404).json({ error: "Collection not found" });
   const { area, beds, baths, sqft, listedBy, listedBroker, listedBrokerUrl, ...base } = b;
   const home = ch.kind === "homes" ? { area, beds, baths, sqft, listedBy, listedBroker, listedBrokerUrl, shippingCents: 0 } : {};
   const [row] = await db.insert(pieces).values({ id: randomUUID(), channelId: ch.id, ...base, ...home }).returning();
@@ -207,7 +207,7 @@ app.get("/curator/:handle", async (req, res) => {
     const cover = ps.find((p) => p.status === "available") ?? ps[0];
     cards.push(tile(`/c/${c.slug}`, thumbOf(cover.imageUrl), c.title, `${ps.length} ${c.kind === "homes" ? "home" : "piece"}${ps.length === 1 ? "" : "s"}`, "", ""));
   }
-  const count = cards.length ? `, ${cards.length} channel${cards.length === 1 ? "" : "s"}` : "";
+  const count = cards.length ? `, ${cards.length} collection${cards.length === 1 ? "" : "s"}` : "";
   res.send(page(`${u.name} — Curators Row`, `
     <header class="bare"><div class="ch-intro"><h1 class="line"><span>${esc(u.name)}</span> <span class="soft">/ Curator${count}</span></h1>
     ${u.bio || u.image ? `<div class="about">${avatar(u.name, u.image)}${u.bio ? `<p>${esc(u.bio)}</p>` : ""}</div>` : ""}
@@ -217,8 +217,8 @@ app.get("/curator/:handle", async (req, res) => {
 
 app.get("/c/:slug", async (req, res) => {
   const [ch] = await db.select().from(channels).where(eq(channels.slug, req.params.slug));
-  if (ch?.kind === "homes" && !(await canSeeHomes(req))) return void res.status(404).send(page("Not found", `<div class="msg">No such channel.</div>`));
-  if (!ch) return void res.status(404).send(page("Not found", `<div class="msg">No such channel.</div>`));
+  if (ch?.kind === "homes" && !(await canSeeHomes(req))) return void res.status(404).send(page("Not found", `<div class="msg">No such collection.</div>`));
+  if (!ch) return void res.status(404).send(page("Not found", `<div class="msg">No such collection.</div>`));
   const [curator] = await db.select({ name: user.name }).from(user).where(eq(user.id, ch.curatorId));
   const curatorUrl = await curatorPath(ch.curatorId);
   const items = soldLast(await db.select().from(pieces).where(eq(pieces.channelId, ch.id)).orderBy(desc(pieces.createdAt)));
@@ -232,9 +232,9 @@ app.get("/c/:slug", async (req, res) => {
         <button type="button" class="x" data-pop aria-controls="followPop">Not now</button>
         <div class="art">${lead ? `<img src="${esc(thumbOf(lead.imageUrl))}" alt="" loading="lazy">` : ""}</div>
         <div class="txt"><p class="k">Follow</p><h2>${esc(ch.title)}</h2><p class="by">by ${esc(curator?.name ?? "")}</p>
-        <p class="b when-off">A short email when new pieces arrive in this channel. At most once a day.</p>
+        <p class="b when-off">A short email when new pieces arrive in this collection. At most once a day.</p>
         <form class="follow" method="post" action="/follow"><input type="hidden" name="channelId" value="${esc(ch.id)}"><label class="sr" for="followEmail">Your email</label><input id="followEmail" type="email" name="email" placeholder="Your email" autocomplete="email" required><button>Follow</button></form>
-        <p class="b when-on">You're following this channel. Every email has an unsubscribe link.</p>
+        <p class="b when-on">You're following this collection. Every email has an unsubscribe link.</p>
         <p class="fine when-off">Unsubscribe anytime, from any email.</p></div>
       </div></header>
     ${hidden}${wall(cards)}`));
@@ -245,17 +245,17 @@ app.post("/follow", async (req, res) => {
   const b = z.object({ channelId: z.string(), email: z.email() }).parse(req.body);
   const email = b.email.toLowerCase();
   const [ch] = await db.select().from(channels).where(eq(channels.id, b.channelId));
-  if (!ch || (ch.kind === "homes" && !(await canSeeHomes(req)))) return void res.status(404).send(page("Not found", `<div class="msg">No such channel.</div>`));
+  if (!ch || (ch.kind === "homes" && !(await canSeeHomes(req)))) return void res.status(404).send(page("Not found", `<div class="msg">No such collection.</div>`));
   await db.insert(followers).values({ id: randomUUID(), email, channelId: ch.id, token: randomBytes(24).toString("hex") }).onConflictDoNothing();
   const [row] = await db.select().from(followers).where(and(eq(followers.email, email), eq(followers.channelId, ch.id)));
-  if (row.confirmedAt) return void res.send(page("Following", `<div class="msg">You already follow this channel.</div>${markFollowing(ch.id)}`));
+  if (row.confirmedAt) return void res.send(page("Following", `<div class="msg">You already follow this collection.</div>${markFollowing(ch.id)}`));
   if (tooManyFollows(req.ip ?? "unknown")) return void res.status(429).send(page("Try later", `<div class="msg">Too many follow requests. Please try again later.</div>`));
   const link = `${BASE_URL}/follow/confirm?token=${row.token}`;
   await sendMail(email, `Confirm: follow ${ch.title}`, emailShell({
     preview: `One click to follow ${ch.title}`, heading: "Confirm your follow", sub: ch.title,
-    body: para(`One click to follow <b>${esc(ch.title)}</b>. You'll get a short email when new pieces arrive, at most once a day.`) + button("Yes, follow this channel", link)
+    body: para(`One click to follow <b>${esc(ch.title)}</b>. You'll get a short email when new pieces arrive, at most once a day.`) + button("Yes, follow this collection", link)
       + para(`<span style="font-size:14px;color:#7b775f">Button not working? Paste this into your browser:<br>${esc(link)}</span>`),
-    footer: "If you didn't ask to follow this channel, you can ignore this email and nothing will happen.",
+    footer: "If you didn't ask to follow this collection, you can ignore this email and nothing will happen.",
   }));
   res.send(page("Check your email", `<div class="msg">Check your email to confirm.</div>`));
 });
@@ -284,17 +284,17 @@ app.patch("/api/channels/:id", needCurator, async (req, res) => {
   const b = z.object({ title: z.string().trim().min(1).max(120), description: z.string().trim().max(200).optional() }).parse(req.body);
   const [row] = await db.update(channels).set({ title: b.title, description: b.description || null })
     .where(and(eq(channels.id, req.params.id), eq(channels.curatorId, res.locals.user.id))).returning();
-  if (!row) return void res.status(404).json({ error: "Channel not found" });
+  if (!row) return void res.status(404).json({ error: "Collection not found" });
   res.json(row);
 });
 
 app.delete("/api/channels/:id", needCurator, async (req, res) => {
   const [ch] = await db.select().from(channels).where(and(eq(channels.id, req.params.id), eq(channels.curatorId, res.locals.user.id)));
-  if (!ch) return void res.status(404).json({ error: "Channel not found" });
+  if (!ch) return void res.status(404).json({ error: "Collection not found" });
   const [sold] = await db.select({ n: sql<number>`count(*)::int` }).from(orders).innerJoin(pieces, eq(pieces.id, orders.pieceId)).where(and(eq(pieces.channelId, ch.id), inArray(orders.status, ["paid", "refunded"])));
-  if (sold.n) return void res.status(409).json({ error: "This channel has sold pieces, so it can't be deleted: your order records live here. You can edit it or mark pieces available instead." });
+  if (sold.n) return void res.status(409).json({ error: "This collection has sold pieces, so it can't be deleted: your order records live here. You can edit it or mark pieces available instead." });
   const [inCheckout] = await db.select({ id: pieces.id }).from(pieces).where(and(eq(pieces.channelId, ch.id), sql`${pieces.reservedUntil} > now()`));
-  if (inCheckout) return void res.status(409).json({ error: `A piece in this channel is on hold for an invited buyer. It frees up when the hold ends, or ask ${HOST} to release it.` });
+  if (inCheckout) return void res.status(409).json({ error: `A piece in this collection is on hold for an invited buyer. It frees up when the hold ends, or ask ${HOST} to release it.` });
   const imgs = await db.select({ imageUrl: pieces.imageUrl, imageSource: pieces.imageSource, photos: pieces.photos }).from(pieces).where(eq(pieces.channelId, ch.id));
   await db.delete(channels).where(eq(channels.id, ch.id)); // pieces and followers go with it
   for (const i of imgs) { await deletePhoto(i.imageUrl); if (i.imageSource) await deletePhoto(i.imageSource); for (const u of i.photos) await deletePhoto(u); }
@@ -419,10 +419,10 @@ app.get("/me", async (req, res) => {
       <form id="nameForm" class="stack"><input id="nameInput" required maxlength="80" placeholder="Your name">
         <textarea id="bioInput" maxlength="160" placeholder="A few lines about you: what you collect, where you're based, what draws you to a piece."></textarea><small id="bioCount"></small><button>Save</button></form><p id="nameOut"></p></div>
     <div id="payouts"></div>
-    <div class="msg" style="border-top:1px solid var(--line)"><h1>New channel</h1>
-      <form id="chForm" class="stack"><input name="title" placeholder="Channel title, e.g. Walnut &amp; Brass" required>
+    <div class="msg" style="border-top:1px solid var(--line)"><h1>New collection</h1>
+      <form id="chForm" class="stack"><input name="title" placeholder="Collection title, e.g. Walnut &amp; Brass" required>
         <input name="description" placeholder="One line about it (optional)">
-        <select name="kind" id="chKind" aria-label="Kind of channel" hidden><option value="pieces">Furnishings and lighting</option><option value="homes">Homes (inquire only)</option></select><button>Create channel</button></form><p id="chOut"></p></div>
+        <select name="kind" id="chKind" aria-label="Kind of collection" hidden><option value="pieces">Furnishings and lighting</option><option value="homes">Homes (inquire only)</option></select><button>Create collection</button></form><p id="chOut"></p></div>
     <div id="channels"></div>
     <script>
     ${CLIENT_JS}
@@ -667,7 +667,7 @@ app.get("/me", async (req, res) => {
       };
       const edit = () => {
         const out = h('p', {});
-        const t = h('input', { value: ch.title, required: '', maxlength: '120', placeholder: 'Channel title' });
+        const t = h('input', { value: ch.title, required: '', maxlength: '120', placeholder: 'Collection title' });
         const d = h('input', { value: ch.description || '', maxlength: '200', placeholder: 'One line about it (optional)' });
         box.replaceChildren(h('form', { class: 'stack', onsubmit: async (e) => {
           e.preventDefault();
@@ -779,13 +779,13 @@ app.get("/me", async (req, res) => {
       renderPayouts(me);
       document.getElementById('chKind').hidden = !me.isAdmin;
       const root = document.getElementById('channels'); root.replaceChildren();
-      if (!me.channels.length) root.append(h('div', { class: 'msg' }, h('small', {}, 'No channels yet. Create your first one above.')));
+      if (!me.channels.length) root.append(h('div', { class: 'msg' }, h('small', {}, 'No collections yet. Create your first one above.')));
       for (const ch of me.channels) {
         root.append(h('section', { class: 'chan' },
           chanHead(ch),
           addPieceForm(ch, render),
           ...ch.pieces.map((p) => pieceRow(p, render, ch.kind === 'homes')),
-          ch.pieces.length ? null : h('small', { class: 'empty' }, 'Nothing in this channel yet.')));
+          ch.pieces.length ? null : h('small', { class: 'empty' }, 'Nothing in this collection yet.')));
       }
     }
 
@@ -851,7 +851,7 @@ app.get("/p/:id", async (req, res) => {
     ["Price", sold ? "Sold" : p.priceCents != null ? esc(money(p.priceCents)) : "Not for sale"],
     ["Shipping", sold || p.priceCents == null ? "" : p.shippingCents ? esc(money(p.shippingCents)) : "Free"],
     ["Curator", `<a href="${esc(await curatorPath(p.curatorId))}">${esc(p.curatorName)}</a>`],
-    ["Channel", `<a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a>`],
+    ["Collection", `<a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a>`],
   ]).filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
   // Every piece is offered by invitation, so the icons always stand alone: no Buy now beside them.
   const icons = `${heartBtn(p.id, p.title, "")}<a class="sheet" href="/p/${esc(p.id)}/sheet" target="_blank" rel="noopener">Tear sheet</a>`;
@@ -885,7 +885,7 @@ app.get("/p/:id", async (req, res) => {
     <div class="split">
       ${figure(p.imageUrl, p.photos, p.title)}
       <div class="info">${paid}${hiddenNote}
-        <p class="crumb"><a href="/">Channels</a> / <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a></p>
+        <p class="crumb"><a href="/">Collections</a> / <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a></p>
         <h1 class="display">${esc(p.title)}</h1>
         <dl class="specs">${specs}</dl>
         ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ""}
@@ -922,7 +922,7 @@ app.get("/p/:id/sheet", async (req, res) => {
     ...(home ? [["Area", p.area ?? ""], ["Home", homeLine(p)], ["Listed by", [p.listedBy, p.listedBroker].filter(Boolean).join(", ")]] : []),
     ["Shipping", home || p.status === "sold" || p.priceCents == null ? "" : p.shippingCents ? money(p.shippingCents) : "Free"],
     ["Curator", p.curatorName],
-    ["Channel", p.channelTitle],
+    ["Collection", p.channelTitle],
   ].filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("");
   const date = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "America/Chicago" });
   const qr = await QRCode.toString(link, { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#2b2a1e", light: "#0000" } });
@@ -1013,14 +1013,14 @@ app.get("/unsubscribe", async (req, res) => {
   const token = String(req.query.token ?? "");
   const [row] = await db.select({ title: channels.title }).from(followers)
     .innerJoin(channels, eq(channels.id, followers.channelId)).where(eq(followers.token, token));
-  if (!row) return void res.send(page("Unsubscribed", `<div class="msg">You're not subscribed to this channel.</div>`));
+  if (!row) return void res.send(page("Unsubscribed", `<div class="msg">You're not subscribed to this collection.</div>`));
   res.send(page("Unsubscribe", `<div class="msg"><h1>Unsubscribe from ${esc(row.title)}?</h1>
     <form method="post" action="/unsubscribe?token=${esc(token)}"><button>Yes, unsubscribe</button></form></div>`));
 });
 app.post("/unsubscribe", async (req, res) => {
   const token = String(req.query.token ?? req.body?.token ?? "");
   if (token) await db.delete(followers).where(eq(followers.token, token));
-  res.send(page("Unsubscribed", `<div class="msg">You've been unsubscribed. No more emails from that channel.</div>`));
+  res.send(page("Unsubscribed", `<div class="msg">You've been unsubscribed. No more emails from that collection.</div>`));
 });
 
 // Admin: send the digest now (useful for testing and after a long pause).
@@ -1171,7 +1171,7 @@ app.get("/admin", async (req, res) => {
     followers: sql<number>`(select count(*)::int from ${followers} f join ${channels} c on c.id = f.channel_id join ${user} u on u.id = c.curator_id where f.confirmed_at is not null and u.email not like ${"%@" + SAMPLE_DOMAIN})`,
   }).from(sql`(select 1) as one`);
   const pl = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
-  const curSub = `${pl(tot.curators, "curator")} · ${pl(tot.channels, "channel")} · ${pl(tot.pieces, "piece")} · ${pl(tot.followers, "follower")}`;
+  const curSub = `${pl(tot.curators, "curator")} · ${pl(tot.channels, "collection")} · ${pl(tot.pieces, "piece")} · ${pl(tot.followers, "follower")}`;
 
   const chRows = await db.select({
     id: channels.id, slug: channels.slug, title: channels.title, curatorId: channels.curatorId,
@@ -1198,7 +1198,7 @@ app.get("/admin", async (req, res) => {
     const tiles = mine.map((c) => `<a class="mini" href="/c/${esc(c.slug)}">${c.cover ? `<img src="${esc(thumbOf(c.cover))}" alt="" loading="lazy">` : `<i></i>`}<b>${esc(c.title)}</b><span>${c.n} piece${c.n === 1 ? "" : "s"}</span></a>`).join("");
     return `<div class="cur"><div class="cur-head"><div><h2>${esc(r.name)}</h2><small>${r.id === u.id ? "You · " : ""}${esc(r.email)} · ${r.lastSeen ? `last in ${fmt(r.lastSeen)}` : "invite not opened yet"}</small></div>
       ${r.id === u.id ? "" : `<button class="resend ghost" data-name="${esc(r.name)}" data-email="${esc(r.email)}">${r.lastSeen ? "Resend link" : "Resend invite"}</button>`}</div>
-      ${tiles ? `<div class="minis">${tiles}</div>` : `<small>No channels yet.</small>`}</div>`;
+      ${tiles ? `<div class="minis">${tiles}</div>` : `<small>No collections yet.</small>`}</div>`;
   }).join("");
 
   const callJs = `
@@ -1259,11 +1259,11 @@ app.get("/admin", async (req, res) => {
     ${curatorsHtml}
     <div class="msg" id="homes" style="border-top:1px solid var(--line)"><h2>Homes</h2><p class="sub">${hOn ? "Homes are public, inquire only." : "Homes are hidden from everyone but you."}</p>
       <button id="homesBtn" class="ghost" data-on="${hOn}">${hOn ? "Turn homes off" : "Turn homes on"}</button></div>
-    ${smp.curators ? `<div class="msg" id="samples" style="border-top:1px solid var(--line)"><h2>Samples</h2><p class="sub">${pl(smp.channels, "sample channel")} with ${pl(smp.pieces, "piece")}, from ${pl(smp.curators, "sample curator")}. Your own channels and pieces aren't touched.</p>
+    ${smp.curators ? `<div class="msg" id="samples" style="border-top:1px solid var(--line)"><h2>Samples</h2><p class="sub">${pl(smp.channels, "sample collection")} with ${pl(smp.pieces, "piece")}, from ${pl(smp.curators, "sample curator")}. Your own collections and pieces aren't touched.</p>
       <button id="smpBtn" class="ghost">Remove samples</button><p id="smpOut" role="status"></p></div>
     <script>
     document.getElementById('smpBtn').addEventListener('click', async (e) => {
-      if (!confirm('Remove all samples? Their channels and pieces go, with any inquiries, followers and orders on them. This cannot be undone.')) return;
+      if (!confirm('Remove all samples? Their collections and pieces go, with any inquiries, followers and orders on them. This cannot be undone.')) return;
       const b = e.target, o = document.getElementById('smpOut'); b.disabled = true; b.textContent = 'Removing…'; o.textContent = '';
       const done = await call('DELETE', '/api/admin/sample').then((r) => r.ok, () => false);
       if (done) { b.remove(); document.querySelector('#samples .sub').textContent = 'Samples removed.'; }
@@ -1384,7 +1384,7 @@ app.get("/", async (req, res) => {
     const cover = ps.find((p) => p.status === "available") ?? ps[0];
     cards.push(tile(`/c/${c.slug}`, thumbOf(cover.imageUrl), c.title, `by ${c.curator} · ${ps.length} ${c.kind === "homes" ? "home" : "piece"}${ps.length === 1 ? "" : "s"}`, "", ""));
   }
-  res.send(page("Curators Row", `<header class="intro bare"><h1 class="sr">Collected channels</h1><p>Considered homes, furnishings and lighting.</p></header>
+  res.send(page("Curators Row", `<header class="intro bare"><h1 class="sr">Collections</h1><p>Considered homes, furnishings and lighting.</p></header>
     ${cards.length ? wall(cards.join("")) : `<div class="intro bare" style="padding-top:28px"><p style="color:var(--muted)">New pieces are on their way.</p></div>`}`));
 });
 
