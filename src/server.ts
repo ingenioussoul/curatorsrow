@@ -1200,6 +1200,7 @@ app.get("/admin", async (req, res) => {
 
   const wc = await welcomeCopy();
   const hOn = await homesOn();
+  const smp = await sampleStatus();
   const curatorsHtml = `
     <div class="msg" id="curators" style="border-top:1px solid var(--line)"><h2>Curators</h2><p class="sub">${curSub}</p>
       <form id="inv" class="stack"><input name="name" placeholder="Name" required><input type="tel" name="phone" placeholder="Mobile (to text the invite)"><input type="email" name="email" placeholder="Email (how they sign in)" required><textarea name="note" maxlength="1000" placeholder="A personal note: why you chose them (shown on their welcome page)"></textarea><div class="pair"><button>Invite</button><button type="button" id="welBtn" class="ghost" aria-controls="welBox" aria-expanded="false">Edit note</button></div></form>
@@ -1249,6 +1250,17 @@ app.get("/admin", async (req, res) => {
     ${curatorsHtml}
     <div class="msg" id="homes" style="border-top:1px solid var(--line)"><h2>Homes</h2><p class="sub">${hOn ? "Homes are public, inquire only." : "Homes are hidden from everyone but you."}</p>
       <button id="homesBtn" class="ghost" data-on="${hOn}">${hOn ? "Turn homes off" : "Turn homes on"}</button></div>
+    ${smp.curators ? `<div class="msg" id="samples" style="border-top:1px solid var(--line)"><h2>Samples</h2><p class="sub">${pl(smp.channels, "sample channel")} with ${pl(smp.pieces, "piece")}, from ${pl(smp.curators, "sample curator")}. Your own channels and pieces aren't touched.</p>
+      <button id="smpBtn" class="ghost">Remove samples</button><p id="smpOut" role="status"></p></div>
+    <script>
+    document.getElementById('smpBtn').addEventListener('click', async (e) => {
+      if (!confirm('Remove all samples? Their channels and pieces go, with any inquiries, followers and orders on them. This cannot be undone.')) return;
+      const b = e.target, o = document.getElementById('smpOut'); b.disabled = true; b.textContent = 'Removing…'; o.textContent = '';
+      const done = await call('DELETE', '/api/admin/sample').then((r) => r.ok, () => false);
+      if (done) { b.remove(); document.querySelector('#samples .sub').textContent = 'Samples removed.'; }
+      else { b.disabled = false; b.textContent = 'Remove samples'; o.textContent = 'That didn’t work. Try again.'; }
+    });
+    </script>` : ""}
     <script>
     document.getElementById('homesBtn').addEventListener('click', async (e) => {
       const b = e.target; b.disabled = true;
