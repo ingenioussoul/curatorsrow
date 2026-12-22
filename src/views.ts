@@ -85,7 +85,7 @@ header.bare{border-bottom:0}.wall-head{font:700 14px var(--sans);letter-spacing:
 #menuMore{display:contents}
 @media(max-width:400px){.menu .dots{min-width:116px}.menu-panel a{padding-left:6px;padding-right:6px}.menu-panel .sp{letter-spacing:.02em}.top-r{gap:0}.top .saved-link{padding-left:4px;padding-right:4px}}
 @media(max-width:600px){.shell{padding:0 18px}.top{padding-top:16px;top:-8px}header{padding:20px 0 16px}header h1.line{font-size:20px}h1{font-size:20px}
-.follow-wrap,form.follow{width:100%}form.follow input{width:auto}.prow .acts{flex-basis:100%;justify-content:flex-start;margin-left:78px}.prow{position:relative}.prow>div:nth-child(2){padding-right:52px}.prow .ib.soft{position:absolute;top:24px;right:0}
+.follow-wrap,form.follow{width:100%}form.follow input{width:auto}
 header nav{flex-basis:100%}header nav a:first-child{margin-left:0}}
 /* Icons: thin olive line, no background. Hearts save on this device, share opens the phone's share sheet, the bell opens the follow panel. */
 .ib{width:40px;height:40px;padding:0;display:inline-grid;place-items:center;background:transparent;border-radius:0;color:var(--olive-d);flex:none}
@@ -104,8 +104,10 @@ svg.out{width:.85em;height:.85em;fill:none;stroke:currentColor;stroke-width:2;ve
 .saved-link svg{width:20px;height:20px;fill:var(--olive);stroke:var(--olive);stroke-width:1.5;stroke-linejoin:round}.top-r{display:flex;align-items:center;gap:4px}
 .tile{position:relative}.tile-a{text-decoration:none;color:inherit}.tile-a::after{content:"";position:absolute;inset:0}.tile .heart{position:absolute;right:16px;bottom:20px;z-index:1}.tile.saveable b,.tile.saveable span{padding-right:36px}
 .buy-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.icons-only{margin:28px 0 6px}.icons-only .ib:first-child{margin-left:-10px}.buy-row .sheet{margin-left:auto;font-size:14px;color:var(--muted)}.ask form.stack{max-width:none}
-.prow .ib.soft{width:34px;height:34px}
-@media(pointer:coarse){.bw .lbl{display:none}.ib{width:44px;height:44px}.prow .ib.soft{width:40px;height:40px}}
+.prow .ib.soft,.chead .ib.soft{width:34px;height:34px}.ib.soft[aria-expanded=true]{background:rgba(91,101,53,.22)}
+.chead>div:first-child{flex:1;min-width:0}.chead .ptools{margin-left:0}.ptools svg.out{margin-left:6px}
+.ptools{flex-basis:100%;margin-left:78px}.ptools[hidden]{display:none}.ptools button,.ptools a{display:flex;align-items:center;width:100%;min-height:44px;box-sizing:border-box;padding:0;background:none;border:0;border-top:1px solid var(--line);font:inherit;font-size:14px;color:var(--olive-d);text-align:left;text-decoration:none}.ptools button:hover,.ptools a:hover{background:none;color:var(--ink)}
+@media(pointer:coarse){.bw .lbl{display:none}.ib{width:44px;height:44px}.prow .ib.soft,.chead .ib.soft{width:40px;height:40px}}
 @media(max-width:600px){.ch-acts{align-items:flex-start}.ch-acts .note{right:auto;left:calc(100% + 8px)}.pop{left:0;right:auto}}`;
 
 // Line icons (24px grid, drawn by CSS stroke so they follow currentColor).
