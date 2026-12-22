@@ -20,7 +20,7 @@ Invite-only home furnishings. Curators keep **channels** (Are.na-style collectio
 Curators pick a photo; the app orients it, strips location/camera data, stores a 1600px and a 600px JPEG in the Railway bucket, and serves them from `/img/…` on your own domain. Connect the bucket to the service with Railway variable references. Accepted names: endpoint `S3_ENDPOINT` / `AWS_ENDPOINT_URL_S3` / `AWS_ENDPOINT_URL`; bucket `S3_BUCKET` / `AWS_S3_BUCKET_NAME` / `BUCKET`; keys `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY`. `/healthz` shows which were found. Without them the add-piece form falls back to pasting a link.
 
 ## Sample data
-`/admin` has Add / Remove sample data buttons: 2 sample curators, 3 channels, 24 pieces using public-domain images from The Met's Open Access collection. Sample curators use `@sample.invalid` addresses (undeliverable), are hidden from the invite list, and are never emailed. Removing them deletes only sample content. The home page (`/`) lists all channels.
+`/admin` shows a Remove samples button while there are samples. An admin can add them with `POST /api/admin/sample`: 2 sample curators, 3 channels, 24 pieces using public-domain images from The Met's Open Access collection. Sample curators use `@sample.invalid` addresses (undeliverable), are hidden from the invite list, and are never emailed. Removing them deletes only sample content. The home page (`/`) lists all channels.
 
 ## Follower emails
 One digest per channel per day (default 5pm America/Chicago; set `DIGEST_HOUR` / `DIGEST_TZ`). Each follower gets one email with the pieces added since they followed. Pieces are marked announced before sending, so nothing is ever sent twice. Every email has a one-click unsubscribe. Admins can send it immediately from `/admin`.
