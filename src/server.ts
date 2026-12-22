@@ -487,6 +487,8 @@ app.get("/me", async (req, res) => {
     }
     const ownPhoto = (u) => String(u || '').startsWith('/img/');
 
+    // The x in a photo's corner.
+    const xButton = (fn) => h('button', { type: 'button', class: 'x-photo', 'aria-label': 'Delete photo', title: 'Delete photo', onclick: fn }, '×');
     async function uploadPiecePhoto(photo) {
       const up = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': photo.type || 'application/octet-stream' }, body: photo });
       const uj = await up.json().catch(() => ({})); if (!up.ok) throw new Error(uj.error || 'Upload failed');
@@ -530,11 +532,11 @@ app.get("/me", async (req, res) => {
           acts.replaceChildren(
             opts.cover && first && it.original && (!box.checked || it.cutout) ? link('Adjust framing', () => slot.replaceChildren(framer(chosen(), (url) => { it.framed = url; img.src = url; slot.replaceChildren(); }, () => slot.replaceChildren()))) : '',
             opts.cover && !first ? link('Make cover', () => { items = [it, ...items.filter((x) => x !== it)]; draw(); }) : '',
-            h('button', { type: 'button', class: 'ghost', onclick: () => { items = items.filter((x) => x !== it); note.textContent = ''; draw(); } }, 'Delete photo'));
+            '');
           cap.hidden = !(opts.cover && first && items.length > 1);
         };
         const cap = h('b', { hidden: '' }, 'Cover');
-        it.el = h('div', { class: 'pick' }, img, h('div', { class: 'pick-side' }, cap, status, row, acts)); it.slot = slot;
+        it.el = h('div', { class: 'pick' }, img, xButton(() => { items = items.filter((x) => x !== it); note.textContent = ''; draw(); }), h('div', { class: 'pick-side' }, cap, status, row, acts)); it.slot = slot;
         // One upload at a time, so a handful of large photos doesn't choke a phone connection.
         it.up = uploads = uploads.then(async () => {
           if (!items.includes(it)) return;
@@ -588,10 +590,11 @@ app.get("/me", async (req, res) => {
           h('p', { class: 'tip' }, list.length ? 'The cover comes first; these follow in this order.' : 'Add up to 5 more photos: details, the back, a maker’s mark.'),
           h('div', { class: 'ph-line' }, h('div', { class: 'ph-list' }, ...list.map((u, i) => h('div', { class: 'ph' },
             h('img', { src: thumb(u), alt: '' }),
+            xButton(() => { if (confirm('Delete this photo?')) save(list.filter((_, j) => j !== i)); }),
             h('div', { class: 'ph-acts' },
               i ? h('a', { href: '#', 'aria-label': 'Move earlier', onclick: (e) => { e.preventDefault(); move(i, -1); } }, '←') : '',
               i < list.length - 1 ? h('a', { href: '#', 'aria-label': 'Move later', onclick: (e) => { e.preventDefault(); move(i, 1); } }, '→') : '',
-              h('a', { href: '#', onclick: (e) => { e.preventDefault(); if (confirm('Remove this photo?')) save(list.filter((_, j) => j !== i)); } }, 'Remove'))))),
+              '')))),
             list.length < 5 ? adder() : ''),
           h('div', { class: 'pe-act' }, h('a', { href: '#', onclick: (e) => { e.preventDefault(); close(); reload(); } }, 'Done')), msg);
       };
