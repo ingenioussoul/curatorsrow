@@ -1,6 +1,6 @@
 # Curators Row
 
-Invite-only home furnishings. Curators keep **channels** (Are.na-style collections of pieces). Buyers browse publicly and **follow by email**; nobody has a password.
+Invite-only home furnishings. Curators keep **collections** of pieces (called `channels` in the code, database and API). Buyers browse publicly and **follow by email**; nobody has a password.
 
 - Stack: Express 5, Better Auth (magic link, sign-up disabled), Drizzle + Neon Postgres, Resend, Railway bucket for photos (S3-compatible, served through the app), Stripe Connect (see Payments).
 - Deploy: push to GitHub, Railway auto-deploys. No `railway up`.

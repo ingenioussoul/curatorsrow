@@ -42,7 +42,7 @@ Sent when you tap "Send invitation" in Admin. Reply goes to you.
 
 [Photo of the piece]
 
-Piece: [Piece] · [Channel]
+Piece: [Piece] · [Collection]
 Price: [Price]
 Shipping: [Shipping, or "Free"]
 Total: [Total]
