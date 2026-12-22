@@ -540,9 +540,12 @@ app.get("/me", async (req, res) => {
       draw(); return box;
     }
 
+    // Each piece has one icon; tapping it lists everything you can do with the piece, in the row itself.
+    // Only one list is open at a time.
+    let shutTools = null;
     function pieceRow(p, reload, home) {
       const info = h('div', {}, h('b', {}, p.title), h('small', {}, priceText(p, home)));
-      const editBox = h('div', {});
+      const editBox = h('div', { class: 'edit-slot' });
       const edit = () => {
         const price = h('input', { type: 'number', min: '0', step: '0.01', placeholder: 'Price $', value: p.priceCents == null ? '' : String(p.priceCents / 100), inputmode: 'decimal' });
         const ship = h('input', { type: 'number', min: '0', step: '0.01', placeholder: 'Shipping $ (0 = free)', value: String((p.shippingCents || 0) / 100), inputmode: 'decimal' });
@@ -555,21 +558,28 @@ app.get("/me", async (req, res) => {
             catch (err) { msg.textContent = err.message; } } }, 'Save'),
           h('button', { class: 'ghost', onclick: () => editBox.replaceChildren() }, 'Cancel')), msg);
       };
-      return h('div', { class: 'prow' },
-        h('img', { src: thumb(p.imageUrl), alt: '' }),
-        info,
-        h('div', { class: 'acts' },
-          h('button', { class: 'ghost', onclick: edit }, home ? 'Price' : 'Price & shipping'),
-          ownPhoto(p.imageUrl) ? h('button', { class: 'ghost', onclick: () => {
-            const source = p.imageSource || p.imageUrl;
-            editBox.replaceChildren(framer(source, async (url) => { await api('PATCH', '/api/pieces/' + p.id, { imageUrl: url, imageSource: source }); reload(); }, () => editBox.replaceChildren()));
-          } }, 'Framing') : '',
-          ME.storageReady ? h('button', { class: 'ghost', onclick: () => editBox.replaceChildren(photosPanel(p, reload, () => editBox.replaceChildren())) },
-            'Photos' + (p.photos && p.photos.length ? ' (' + (p.photos.length + 1) + ')' : '')) : '',
-          h('a', { href: '/p/' + p.id + '/sheet', target: '_blank' }, 'Tear sheet'),
-          h('button', { class: 'ghost', onclick: async () => { try { await api('PATCH', '/api/pieces/' + p.id, { status: p.status === 'sold' ? 'available' : 'sold' }); reload(); } catch (err) { alert(err.message); } } }, p.status === 'sold' ? 'Mark available' : 'Mark sold'),
-          iconBtn('${ICON.trash}', 'Delete ' + p.title, async () => { if (!confirm('Delete "' + p.title + '"?')) return; try { await api('DELETE', '/api/pieces/' + p.id); reload(); } catch (err) { alert(err.message); } })),
-        h('div', { class: 'edit-slot' }, editBox));
+      const act = (label, fn) => h('button', { type: 'button', onclick: () => { shut(); fn(); } }, label);
+      const attempt = async (method, body) => { try { await api(method, '/api/pieces/' + p.id, body); reload(); } catch (err) { alert(err.message); } };
+      const closeEdit = () => editBox.replaceChildren();
+      const tools = h('div', { class: 'ptools', id: 'tools-' + p.id, hidden: '' },
+        act(home ? 'Price' : 'Price & shipping', edit),
+        ownPhoto(p.imageUrl) ? act('Framing', () => {
+          const source = p.imageSource || p.imageUrl;
+          editBox.replaceChildren(framer(source, async (url) => { await api('PATCH', '/api/pieces/' + p.id, { imageUrl: url, imageSource: source }); reload(); }, closeEdit));
+        }) : null,
+        ME.storageReady ? act('Photos' + (p.photos && p.photos.length ? ' (' + (p.photos.length + 1) + ')' : ''), () => editBox.replaceChildren(photosPanel(p, reload, closeEdit))) : null,
+        h('a', { href: '/p/' + p.id + '/sheet', target: '_blank', onclick: () => shut() }, 'Tear sheet'),
+        act(p.status === 'sold' ? 'Mark available' : 'Mark sold', () => attempt('PATCH', { status: p.status === 'sold' ? 'available' : 'sold' })),
+        act('Delete', () => { if (confirm('Delete "' + p.title + '"?')) attempt('DELETE'); }));
+      const shut = () => { tools.hidden = true; toggle.setAttribute('aria-expanded', 'false'); if (shutTools === shut) shutTools = null; };
+      const toggle = iconBtn('${ICON.sliders}', 'Options for ' + p.title, () => {
+        if (!tools.hidden) return shut();
+        if (shutTools) shutTools();
+        closeEdit(); tools.hidden = false; toggle.setAttribute('aria-expanded', 'true'); shutTools = shut;
+      });
+      toggle.setAttribute('aria-expanded', 'false'); toggle.setAttribute('aria-controls', tools.id);
+      return h('div', { class: 'prow', onkeydown: (e) => { if (e.key === 'Escape' && !tools.hidden) { shut(); toggle.focus(); } } },
+        h('img', { src: thumb(p.imageUrl), alt: '' }), info, toggle, tools, editBox);
     }
 
     function addPieceForm(ch, reload) {
