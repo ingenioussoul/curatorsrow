@@ -202,6 +202,11 @@ async function curatorPath(userId: string): Promise<string> {
   return "/";
 }
 
+// One collection on the home and curator pages: a stack of cards on phones, a wall tile on wider screens.
+const collectionTile = (c: { slug: string; title: string; kind: string }, cover: string, n: number, by = "") =>
+  tile(`/c/${c.slug}`, thumbOf(cover), c.title, `${by}${n} ${c.kind === "homes" ? "home" : "piece"}${n === 1 ? "" : "s"}`,
+    n > 2 ? "p3" : n === 2 ? "p2" : "", "", "", thumbOf(cover) !== cover ? cover : "");
+
 app.get("/curator/:handle", async (req, res) => {
   const [u] = await db.select({ id: user.id, name: user.name, image: user.image, bio: user.bio }).from(user).where(eq(user.handle, req.params.handle));
   const notFound = () => void res.status(404).send(page("Not found", `<div class="msg">No such curator.</div>`));
@@ -214,14 +219,14 @@ app.get("/curator/:handle", async (req, res) => {
     const ps = await db.select().from(pieces).where(eq(pieces.channelId, c.id)).orderBy(desc(pieces.createdAt));
     if (!ps.length) continue;
     const cover = ps.find((p) => p.status === "available") ?? ps[0];
-    cards.push(tile(`/c/${c.slug}`, thumbOf(cover.imageUrl), c.title, `${ps.length} ${c.kind === "homes" ? "home" : "piece"}${ps.length === 1 ? "" : "s"}`, "", ""));
+    cards.push(collectionTile(c, cover.imageUrl, ps.length));
   }
   const count = cards.length ? `, ${cards.length} collection${cards.length === 1 ? "" : "s"}` : "";
   res.send(page(`${u.name} — Curators Row`, `
     <header class="bare"><div class="ch-intro"><h1 class="line"><span>${esc(u.name)}</span> <span class="soft">/ Curator${count}</span></h1>
     ${u.bio || u.image ? `<div class="about">${avatar(u.name, u.image)}${u.bio ? `<p>${esc(u.bio)}</p>` : ""}</div>` : ""}
     ${cards.length ? "" : `<p class="soft" style="font-style:italic;font-size:16px;margin:28px 0 0">First pieces coming soon.</p>`}</div></header>
-    ${cards.length ? wall(cards.join("")) : ""}`));
+    ${cards.length ? stackWall(cards.join(""), cards.length) : ""}`));
 });
 
 app.get("/c/:slug", async (req, res) => {
@@ -1454,8 +1459,7 @@ app.get("/", async (req, res) => {
     const ps = await db.select().from(pieces).where(eq(pieces.channelId, c.id)).orderBy(desc(pieces.createdAt));
     if (!ps.length) continue;
     const cover = ps.find((p) => p.status === "available") ?? ps[0];
-    cards.push(tile(`/c/${c.slug}`, thumbOf(cover.imageUrl), c.title, `by ${c.curator} · ${ps.length} ${c.kind === "homes" ? "home" : "piece"}${ps.length === 1 ? "" : "s"}`,
-      ps.length > 2 ? "p3" : ps.length === 2 ? "p2" : "", "", "", thumbOf(cover.imageUrl) !== cover.imageUrl ? cover.imageUrl : ""));
+    cards.push(collectionTile(c, cover.imageUrl, ps.length, `by ${c.curator} · `));
   }
   res.send(page("Curators Row", `<header class="intro bare"><h1 class="sr">Collections</h1><p>Considered homes, furnishings and lighting.</p></header>
     ${cards.length ? stackWall(cards.join(""), cards.length) : `<div class="intro bare" style="padding-top:28px"><p style="color:var(--muted)">New collections are on the way.</p></div>`}`));
