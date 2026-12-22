@@ -99,13 +99,6 @@
       "when": 1797670000000,
       "tag": "0013_invite_note",
       "breakpoints": true
-    },
-    {
-      "idx": 14,
-      "version": "7",
-      "when": 1797680000000,
-      "tag": "0014_finds_approval",
-      "breakpoints": true
     }
   ]
 }

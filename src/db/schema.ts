@@ -27,11 +27,6 @@ export const pieces = pgTable(
     channelId: text("channel_id").notNull().references(() => channels.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
     description: text("description"),
-    // piece: offered through Curators Row. find: something a curator came across and photographed; it has no price.
-    kind: text("kind", { enum: ["piece", "find"] }).notNull().default("piece"),
-    sourceName: text("source_name"), // who or where it's from, e.g. a shop, a maker, "Private collection"
-    // Nothing goes public until an admin approves it; admins' own additions are approved as they're added.
-    approval: text("approval", { enum: ["pending", "approved", "declined"] }).notNull().default("approved"),
     priceCents: integer("price_cents"),
     imageUrl: text("image_url").notNull(),
     imageSource: text("image_source"), // the uncropped photo, when the curator has reframed it
@@ -52,21 +47,6 @@ export const pieces = pgTable(
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (t) => [index("pieces_channel_idx").on(t.channelId)],
-);
-
-// The capture inbox: a curator's photos waiting for words. Private; adding one to a channel turns it into a find.
-export const captures = pgTable(
-  "captures",
-  {
-    id: text("id").primaryKey(),
-    curatorId: text("curator_id").notNull().references(() => user.id, { onDelete: "cascade" }),
-    imageUrl: text("image_url").notNull(),
-    title: text("title").notNull().default(""),
-    note: text("note").notNull().default(""), // why they stopped for it
-    sourceName: text("source_name").notNull().default(""), // where they saw it
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-  },
-  (t) => [index("captures_curator_idx").on(t.curatorId)],
 );
 
 // Followers have no account: an email, confirmed by a one-click link.

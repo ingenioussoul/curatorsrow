@@ -32,10 +32,10 @@ function emailHtml(curator: string, ch: { title: string; slug: string }, items: 
 // restart, or two servers can never send the same piece twice.
 export async function runDigest() {
   const result = { channels: 0, pieces: 0, emails: 0, failed: 0 };
-  const pending = await db.selectDistinct({ id: pieces.channelId }).from(pieces).where(and(isNull(pieces.notifiedAt), eq(pieces.approval, "approved")));
+  const pending = await db.selectDistinct({ id: pieces.channelId }).from(pieces).where(isNull(pieces.notifiedAt));
   for (const { id } of pending) {
     const claimed = await db.update(pieces).set({ notifiedAt: new Date() })
-      .where(and(eq(pieces.channelId, id), isNull(pieces.notifiedAt), eq(pieces.approval, "approved"))).returning();
+      .where(and(eq(pieces.channelId, id), isNull(pieces.notifiedAt))).returning();
     const fresh = claimed.filter((p) => p.status === "available").sort((a, b) => +a.createdAt - +b.createdAt);
     if (!fresh.length) continue;
     const [ch] = await db.select().from(channels).where(eq(channels.id, id));

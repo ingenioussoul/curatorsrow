@@ -7,7 +7,7 @@ import { z } from "zod";
 import QRCode from "qrcode";
 import { auth, linkCatchers } from "./auth.js";
 import { db } from "./db/index.js";
-import { captures, channels, followers, inquiries, orders, payoutAccounts, pieces, session, settings, user, verification } from "./db/schema.js";
+import { channels, followers, inquiries, orders, payoutAccounts, pieces, session, settings, user, verification } from "./db/schema.js";
 import { mailDiagnostics, sendMail } from "./mail.js";
 import { setupDatabase } from "./setup.js";
 import { runDigest, startDigestScheduler } from "./digest.js";
@@ -17,7 +17,6 @@ import { CLIENT_JS, ICON, esc, heartBtn, markFollowing, money, page, tile, wall 
 import { button, emailShell, p as para } from "./emailTemplate.js";
 import { finePrintPage } from "./policies.js";
 import { standardPage, welcomePage, WELCOME_DEFAULT, type WelcomeCopy } from "./standard.js";
-import { capturesRouter } from "./captures.js";
 import { payoutStatus, paymentsRouter, stripeWebhook } from "./payments.js";
 import { FEE_PERCENT, stripeReady, stripeTestMode, webhookReady } from "./stripe.js";
 
@@ -35,8 +34,6 @@ const getUser = async (req: Request) =>
   (await auth.api.getSession({ headers: fromNodeHeaders(req.headers) }))?.user ?? null;
 
 app.use(paymentsRouter((req) => getUser(req), (email) => ADMINS.includes(email.toLowerCase())));
-
-app.use(capturesRouter((req) => getUser(req), (email) => ADMINS.includes(email.toLowerCase()), (req, next) => signinUrl(req, next)));
 
 const needCurator = async (req: Request, res: Response, next: NextFunction) => {
   const u = await getUser(req);
@@ -65,10 +62,6 @@ const welcomeCopy = async (): Promise<WelcomeCopy> => {
   try { const v = (await db.select().from(settings).where(eq(settings.key, "welcome")))[0]?.value; return { ...WELCOME_DEFAULT, ...(v ? JSON.parse(v) : {}) }; }
   catch { return WELCOME_DEFAULT; }
 };
-// Public pages show only approved pieces and finds.
-const live = eq(pieces.approval, "approved");
-const tileSub = (p: { kind: string; status: string | null; priceCents: number | null; sourceName: string | null }, home = false) =>
-  p.kind === "find" ? (p.sourceName ? `Seen at ${p.sourceName}` : "A find") : p.status === "sold" ? "Sold" : !home && p.priceCents == null ? "Not for sale" : money(p.priceCents);
 const canSeeHomes = async (req: Request) => (await homesOn()) || isAdminUser(await getUser(req));
 const homeLine = (p: { beds: number | null; baths: string | null; sqft: number | null }) =>
   [p.beds != null ? `${p.beds} bed` : "", p.baths ? `${p.baths} bath` : "", p.sqft != null ? `${p.sqft.toLocaleString("en-US")} sq ft` : ""].filter(Boolean).join(" · ");
@@ -128,7 +121,6 @@ app.post("/api/channels/:id/pieces", needCurator, async (req, res) => {
     shippingCents: z.number().int().min(0).max(1_000_000).optional(),
     imageUrl: z.union([z.url(), z.string().regex(IMG_PATH)]),
     imageSource: z.string().regex(IMG_PATH).optional(),
-    sourceName: z.string().trim().max(120).optional(),
     // Homes only
     area: z.string().trim().max(80).optional(),
     beds: z.number().int().min(0).max(99).optional(),
@@ -143,8 +135,7 @@ app.post("/api/channels/:id/pieces", needCurator, async (req, res) => {
   if (!ch) return void res.status(404).json({ error: "Channel not found" });
   const { area, beds, baths, sqft, listedBy, listedBroker, listedBrokerUrl, ...base } = b;
   const home = ch.kind === "homes" ? { area, beds, baths, sqft, listedBy, listedBroker, listedBrokerUrl, shippingCents: 0 } : {};
-  const approval = isAdminUser(res.locals.user) ? "approved" as const : "pending" as const;
-  const [row] = await db.insert(pieces).values({ id: randomUUID(), channelId: ch.id, ...base, ...home, approval }).returning();
+  const [row] = await db.insert(pieces).values({ id: randomUUID(), channelId: ch.id, ...base, ...home }).returning();
   res.status(201).json(row);
 });
 
@@ -209,10 +200,10 @@ app.get("/curator/:handle", async (req, res) => {
   const cards: string[] = [];
   for (const c of chs) {
     if (c.kind === "homes" && !showHomes) continue;
-    const ps = await db.select().from(pieces).where(and(eq(pieces.channelId, c.id), live)).orderBy(desc(pieces.createdAt));
+    const ps = await db.select().from(pieces).where(eq(pieces.channelId, c.id)).orderBy(desc(pieces.createdAt));
     if (!ps.length) continue;
     const cover = ps.find((p) => p.status === "available") ?? ps[0];
-    cards.push(tile(`/c/${c.slug}`, thumbOf(cover.imageUrl), c.title, `${ps.length} ${c.kind === "homes" ? "home" : "item"}${ps.length === 1 ? "" : "s"}`, "", ""));
+    cards.push(tile(`/c/${c.slug}`, thumbOf(cover.imageUrl), c.title, `${ps.length} ${c.kind === "homes" ? "home" : "piece"}${ps.length === 1 ? "" : "s"}`, "", ""));
   }
   const count = cards.length ? `, ${cards.length} channel${cards.length === 1 ? "" : "s"}` : "";
   res.send(page(`${u.name} — Curators Row`, `
@@ -228,9 +219,9 @@ app.get("/c/:slug", async (req, res) => {
   if (!ch) return void res.status(404).send(page("Not found", `<div class="msg">No such channel.</div>`));
   const [curator] = await db.select({ name: user.name }).from(user).where(eq(user.id, ch.curatorId));
   const curatorUrl = await curatorPath(ch.curatorId);
-  const items = soldLast(await db.select().from(pieces).where(and(eq(pieces.channelId, ch.id), live)).orderBy(desc(pieces.createdAt)));
+  const items = soldLast(await db.select().from(pieces).where(eq(pieces.channelId, ch.id)).orderBy(desc(pieces.createdAt)));
   const lead = items.find((p) => p.status !== "sold") ?? items[0];
-  const cards = items.map((p) => tile(`/p/${p.id}`, thumbOf(p.imageUrl), p.title, tileSub(p, ch.kind === "homes"), `${p.status} ${p.kind}`, p.title, p.id)).join("");
+  const cards = items.map((p) => tile(`/p/${p.id}`, thumbOf(p.imageUrl), p.title, p.status === "sold" ? "Sold" : ch.kind !== "homes" && p.priceCents == null ? "Not for sale" : money(p.priceCents), p.status, p.title, p.id)).join("");
   const hidden = ch.kind === "homes" && !(await homesOn()) ? `<div class="thanks">Only you can see this. Homes are off for everyone else until you turn them on in Admin.</div>` : "";
   res.send(page(`${ch.title} — Curators Row`, `
     <header class="bare"><div class="ch-intro"><h1 class="line"><span>${esc(ch.title)}</span> <span class="soft">by <a class="by" href="${esc(curatorUrl)}">${esc(curator?.name ?? "")}</a></span> <button type="button" class="fw" data-pop data-follow-ch="${esc(ch.id)}" aria-controls="followPop" aria-expanded="false">Follow</button></h1>
@@ -311,12 +302,10 @@ app.delete("/api/channels/:id", needCurator, async (req, res) => {
 // --- Curator home: API ---
 app.get("/api/session", async (req, res) => {
   const u = await getUser(req);
-  let toShip = 0, toWrite = 0;
+  let toShip = 0;
   if (u) {
     const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(orders).where(and(eq(orders.curatorId, u.id), eq(orders.status, "paid"), sql`${orders.shippedAt} is null`));
     toShip = r.n;
-    const [c] = await db.select({ n: sql<number>`count(*)::int` }).from(captures).where(eq(captures.curatorId, u.id));
-    toWrite = c.n;
   }
   const admin = !!u && ADMINS.includes(u.email.toLowerCase());
   // New inquiries waiting on the admin, on pieces still for sale: the number beside Admin in the menu.
@@ -324,10 +313,9 @@ app.get("/api/session", async (req, res) => {
   if (admin) {
     const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(inquiries).innerJoin(pieces, eq(pieces.id, inquiries.pieceId))
       .where(and(eq(inquiries.status, "new"), sql`${pieces.status} <> 'sold'`));
-    const [a] = await db.select({ n: sql<number>`count(*)::int` }).from(pieces).where(eq(pieces.approval, "pending"));
-    toAnswer = r.n + a.n;
+    toAnswer = r.n;
   }
-  res.json({ in: !!u, admin, toShip, toAnswer, toWrite });
+  res.json({ in: !!u, admin, toShip, toAnswer });
 });
 
 app.get("/api/me", needCurator, async (_req, res) => {
@@ -421,7 +409,7 @@ app.get("/me", async (req, res) => {
   const u = await getUser(req);
   if (!u) return void res.redirect(signinUrl(req, "/me"));
   res.send(page("Studio — Curators Row", `
-    <header><div><h1>Studio</h1><p>Finds start with a photo in your <a href="/inbox">Inbox</a>. Pieces you offer are added here.</p></div></header>
+    <header><div><h1>Studio</h1></div></header>
     <div id="payoutsTop"></div>
     <div class="msg"><h1>About you</h1>
       <div class="about me-about"><span id="avatarSlot"></span><label class="photo-pick" id="photoPick" hidden><input type="file" accept="image/*" id="photoInput" class="sr"><span>Change photo</span></label><a href="#" class="photo-pick" id="photoAdjust" hidden>Edit</a><a class="photo-pick" href="${esc(await curatorPath(u.id))}" target="_blank" rel="noopener">View page ↗</a></div>
@@ -445,7 +433,6 @@ app.get("/me", async (req, res) => {
     let ME = { storageReady: false };
 
     function priceText(p, home) {
-      if (p.kind === 'find') return 'Find' + (p.sourceName ? ' · ' + p.sourceName : '');
       if (p.status === 'sold') return 'Sold';
       if (p.priceCents == null) return home ? 'No price' : 'Not for sale';
       if (home) return money(p.priceCents) + (p.area ? ' · ' + p.area : '');
@@ -542,9 +529,7 @@ app.get("/me", async (req, res) => {
     }
 
     function pieceRow(p, reload, home) {
-      const wait = p.approval === 'pending' ? ' · Waiting for approval' : p.approval === 'declined' ? ' · Not approved' : '';
-      const info = h('div', {}, h('b', {}, p.title), h('small', {}, priceText(p, home) + wait));
-      const find = p.kind === 'find';
+      const info = h('div', {}, h('b', {}, p.title), h('small', {}, priceText(p, home)));
       const editBox = h('div', {});
       const edit = () => {
         const price = h('input', { type: 'number', min: '0', step: '0.01', placeholder: 'Price $', value: p.priceCents == null ? '' : String(p.priceCents / 100), inputmode: 'decimal' });
@@ -562,16 +547,15 @@ app.get("/me", async (req, res) => {
         h('img', { src: thumb(p.imageUrl), alt: '' }),
         info,
         h('div', { class: 'acts' },
-          find ? '' : h('button', { class: 'ghost', onclick: edit }, home ? 'Price' : 'Price & shipping'),
-          find ? h('button', { class: 'ghost', onclick: async () => { try { await api('POST', '/api/pieces/' + p.id + '/to-inbox'); location.href = '/inbox'; } catch (err) { alert(err.message); } } }, 'Back to inbox') : '',
-          ownPhoto(p.imageUrl) && !find ? h('button', { class: 'ghost', onclick: () => {
+          h('button', { class: 'ghost', onclick: edit }, home ? 'Price' : 'Price & shipping'),
+          ownPhoto(p.imageUrl) ? h('button', { class: 'ghost', onclick: () => {
             const source = p.imageSource || p.imageUrl;
             editBox.replaceChildren(framer(source, async (url) => { await api('PATCH', '/api/pieces/' + p.id, { imageUrl: url, imageSource: source }); reload(); }, () => editBox.replaceChildren()));
           } }, 'Framing') : '',
-          ME.storageReady && !find ? h('button', { class: 'ghost', onclick: () => editBox.replaceChildren(photosPanel(p, reload, () => editBox.replaceChildren())) },
+          ME.storageReady ? h('button', { class: 'ghost', onclick: () => editBox.replaceChildren(photosPanel(p, reload, () => editBox.replaceChildren())) },
             'Photos' + (p.photos && p.photos.length ? ' (' + (p.photos.length + 1) + ')' : '')) : '',
-          p.approval === 'approved' ? h('a', { href: '/p/' + p.id + '/sheet', target: '_blank' }, 'Tear sheet') : h('a', { href: '/p/' + p.id, target: '_blank' }, 'Preview'),
-          find ? '' : h('button', { class: 'ghost', onclick: async () => { try { await api('PATCH', '/api/pieces/' + p.id, { status: p.status === 'sold' ? 'available' : 'sold' }); reload(); } catch (err) { alert(err.message); } } }, p.status === 'sold' ? 'Mark available' : 'Mark sold'),
+          h('a', { href: '/p/' + p.id + '/sheet', target: '_blank' }, 'Tear sheet'),
+          h('button', { class: 'ghost', onclick: async () => { try { await api('PATCH', '/api/pieces/' + p.id, { status: p.status === 'sold' ? 'available' : 'sold' }); reload(); } catch (err) { alert(err.message); } } }, p.status === 'sold' ? 'Mark available' : 'Mark sold'),
           h('button', { class: 'ghost', onclick: async () => { if (!confirm('Delete "' + p.title + '"?')) return; try { await api('DELETE', '/api/pieces/' + p.id); reload(); } catch (err) { alert(err.message); } } }, 'Delete')),
         h('div', { class: 'edit-slot' }, editBox));
     }
@@ -613,9 +597,6 @@ app.get("/me", async (req, res) => {
           status.textContent = uj.cutoutUrl ? 'Background removed.' : 'This background couldn’t be removed cleanly, so the original photo is used.';
         }, (err) => { if (upload === mine) status.textContent = err.message; });
       } });
-      const srcName = h('input', { name: 'sourceName', maxlength: '120', placeholder: 'Source (optional), e.g. Private collection' });
-      const priceIn = h('input', { name: 'price', type: 'number', min: '0', step: '0.01', placeholder: home ? 'Price in dollars' : 'Price in dollars (optional)', inputmode: 'decimal' });
-      const shipIn = h('input', { name: 'shipping', type: 'number', min: '0', step: '0.01', placeholder: 'Shipping in dollars (0 or blank = free)', inputmode: 'decimal' });
       const f = h('form', { class: 'stack', onsubmit: async (e) => {
         e.preventDefault(); const d = new FormData(f); const btn = f.querySelector('button'); btn.disabled = true;
         const price = parseFloat(d.get('price')); const ship = parseFloat(d.get('shipping'));
@@ -633,11 +614,9 @@ app.get("/me", async (req, res) => {
           const num = (k) => { const n = parseInt(String(d.get(k) || '').replace(/[^0-9]/g, ''), 10); return isNaN(n) ? undefined : n; };
           const txt = (k) => String(d.get(k) || '').trim() || undefined;
           await api('POST', '/api/channels/' + ch.id + '/pieces', { title: d.get('title'), imageUrl, imageSource,
-            ...(home ? {} : { sourceName: txt('sourceName') }),
             description: d.get('description') || undefined, priceCents: isNaN(price) ? undefined : Math.round(price * 100),
             ...(home ? { area: txt('area'), beds: num('beds'), baths: txt('baths'), sqft: num('sqft'), listedBy: txt('listedBy'), listedBroker: txt('listedBroker'), listedBrokerUrl: txt('listedBrokerUrl') }
               : { shippingCents: isNaN(ship) ? 0 : Math.round(ship * 100) }) });
-          if (!ME.isAdmin) alert('Added. It goes public once Curators Row approves it.');
           reload();
         } catch (err) { out.textContent = err.message; btn.disabled = false; }
       } },
@@ -648,8 +627,8 @@ app.get("/me", async (req, res) => {
         ME.storageReady ? keepRow : null,
         ME.storageReady ? frameLink : null,
         ME.storageReady ? frameSlot : null,
-        home ? null : srcName,
-        priceIn, home ? null : shipIn,
+        h('input', { name: 'price', type: 'number', min: '0', step: '0.01', placeholder: home ? 'Price in dollars' : 'Price in dollars (optional)', inputmode: 'decimal' }),
+        home ? null : h('input', { name: 'shipping', type: 'number', min: '0', step: '0.01', placeholder: 'Shipping in dollars (0 or blank = free)', inputmode: 'decimal' }),
         home ? null : h('small', { class: 'tip' }, 'Not sure what to charge? Get a quote first: Lugg at lugg.com, or email hello@curatorsrow.com for The Art of Moving or JV Chandelier Services. The buyer pays you this amount; you pay the shipper.'),
         ...(home ? [
           h('input', { name: 'area', placeholder: 'Area, e.g. Preston Hollow, Dallas', maxlength: '80' }),
@@ -822,7 +801,6 @@ const loadPiece = async (id: string) => {
   const [row] = await db.select({
     id: pieces.id, title: pieces.title, description: pieces.description, priceCents: pieces.priceCents,
     imageUrl: pieces.imageUrl, photos: pieces.photos, status: pieces.status, shippingCents: pieces.shippingCents, reservedUntil: pieces.reservedUntil,
-    pieceKind: pieces.kind, sourceName: pieces.sourceName, approval: pieces.approval,
     payReady: payoutAccounts.chargesEnabled,
     channelId: channels.id, channelTitle: channels.title, channelSlug: channels.slug, kind: channels.kind,
     area: pieces.area, beds: pieces.beds, baths: pieces.baths, sqft: pieces.sqft,
@@ -845,18 +823,10 @@ const figure = (cover: string, extra: string[], title: string) => {
 app.get("/p/:id", async (req, res) => {
   const p = await loadPiece(req.params.id);
   if (!p || (p.kind === "homes" && !(await canSeeHomes(req)))) return void res.status(404).send(page("Not found", `<div class="msg">No such piece.</div>`));
-  // Waiting for approval (or declined): only its curator and the admins can open it.
-  let preview = "";
-  if (p.approval !== "approved") {
-    const viewer = await getUser(req);
-    if (!viewer || (viewer.id !== p.curatorId && !isAdminUser(viewer))) return void res.status(404).send(page("Not found", `<div class="msg">No such piece.</div>`));
-    preview = `<div class="thanks">${p.approval === "pending" ? "Waiting for approval. Only you and Curators Row can see this until it's approved." : "Not approved. Only you and Curators Row can see this."}</div>`;
-  }
-  const isHome = p.kind === "homes", isFind = p.pieceKind === "find";
-  const others = soldLast(await db.select().from(pieces).where(and(eq(pieces.channelId, p.channelId), live)).orderBy(desc(pieces.createdAt)));
+  const isHome = p.kind === "homes";
+  const others = soldLast(await db.select().from(pieces).where(eq(pieces.channelId, p.channelId)).orderBy(desc(pieces.createdAt)));
   const more = others.filter((o) => o.id !== p.id).slice(0, 4).map((o) =>
-    tile(`/p/${o.id}`, thumbOf(o.imageUrl), o.title, tileSub(o, isHome), `${o.status} ${o.kind}`, o.title, o.id)).join("");
-  const source = esc(p.sourceName ?? "");
+    tile(`/p/${o.id}`, thumbOf(o.imageUrl), o.title, o.status === "sold" ? "Sold" : !isHome && o.priceCents == null ? "Not for sale" : money(o.priceCents), o.status, o.title, o.id)).join("");
   const held = !!p.reservedUntil && new Date(p.reservedUntil) > new Date();
   const sold = p.status === "sold";
   const listed = p.listedBy || p.listedBroker
@@ -868,13 +838,8 @@ app.get("/p/:id", async (req, res) => {
     ["Home", esc(homeLine(p))],
     ["Listed by", listed],
     ["Curator", esc(p.curatorName)],
-  ] : isFind ? [
-    ["Seen at", source],
-    ["Curator", `<a href="${esc(await curatorPath(p.curatorId))}">${esc(p.curatorName)}</a>`],
-    ["Channel", `<a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a>`],
   ] : [
     ["Price", sold ? "Sold" : p.priceCents != null ? esc(money(p.priceCents)) : "Not for sale"],
-    ["Source", source],
     ["Shipping", sold || p.priceCents == null ? "" : p.shippingCents ? esc(money(p.shippingCents)) : "Free"],
     ["Curator", `<a href="${esc(await curatorPath(p.curatorId))}">${esc(p.curatorName)}</a>`],
     ["Channel", `<a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a>`],
@@ -894,15 +859,6 @@ app.get("/p/:id", async (req, res) => {
           <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
           <button>Send inquiry</button></form><p id="askOut"></p>
         <p class="fine">${esc(p.curatorName)}, a licensed agent with ${esc(BROKERAGE)} (Texas license #${LICENSE}), reads every inquiry and introduces you to the listing agent.</p></div>`)
-    : isFind
-    ? `<div class="ask"><h2>Ask about this find</h2><p>${esc(p.curatorName)} found this and thought it belonged here. Send a note and ${esc(HOST)} will tell you more or put you in touch.</p>
-        <form id="ask" class="stack"><input name="name" placeholder="Your name" aria-label="Your name" required maxlength="120" autocomplete="name">
-          <input type="email" name="email" placeholder="Your email" aria-label="Your email" required autocomplete="email">
-          <input type="tel" name="phone" placeholder="Your phone (optional)" aria-label="Your phone (optional)" maxlength="40" autocomplete="tel">
-          <textarea name="message" aria-label="Message" placeholder="Hi ${esc(HOST)}, I'd love to know more about the ${esc(p.title)}…" required maxlength="2000"></textarea>
-          <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
-          <button>Send</button></form><p id="askOut"></p>
-        <p class="fine">${esc(HOST)} reads each note and replies personally, usually within a day.</p></div>`
     : sold
     ? `<div class="ask"><h2>This piece has sold</h2><p>Follow <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a> to hear when ${esc(p.curatorName)} adds new pieces.</p></div>`
     : `<div class="ask"><h2>Inquire about this piece</h2>${p.priceCents == null ? `<p>This piece is part of ${esc(p.curatorName)}'s collection and isn't for sale. If it speaks to you, you're still welcome to send a note.</p>` : ""}
@@ -919,12 +875,11 @@ app.get("/p/:id", async (req, res) => {
   res.send(page(`${p.title} — ${p.channelTitle}`, `
     <div class="split">
       ${figure(p.imageUrl, p.photos, p.title)}
-      <div class="info">${preview}${paid}${hiddenNote}
+      <div class="info">${paid}${hiddenNote}
         <p class="crumb"><a href="/">Channels</a> / <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a></p>
         <h1 class="display">${esc(p.title)}</h1>
-        ${isFind && p.description ? `<p class="desc">${esc(p.description)}</p>` : ""}
         <dl class="specs">${specs}</dl>
-        ${!isFind && p.description ? `<p class="desc">${esc(p.description)}</p>` : ""}
+        ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ""}
         ${buy}
         ${ask}
       </div>
@@ -950,11 +905,11 @@ app.get("/p/:id", async (req, res) => {
 app.get("/p/:id/sheet", async (req, res) => {
   const p = await loadPiece(req.params.id);
   if (p?.kind === "homes" && !(await canSeeHomes(req))) return void res.status(404).send(page("Not found", `<div class="msg">No such piece.</div>`));
-  if (!p || p.approval !== "approved") return void res.status(404).send(page("Not found", `<div class="msg">No such piece.</div>`));
+  if (!p) return void res.status(404).send(page("Not found", `<div class="msg">No such piece.</div>`));
   const link = `${BASE_URL}/p/${p.id}`;
   const home = p.kind === "homes";
   const specs = [
-    ...(p.pieceKind === "find" ? [["Seen at", p.sourceName ?? ""]] : [["Price", p.status === "sold" ? "Sold" : p.priceCents != null ? money(p.priceCents) : home ? "Price on request" : "Not for sale"], ["Source", p.sourceName ?? ""]]),
+    ["Price", p.status === "sold" ? "Sold" : p.priceCents != null ? money(p.priceCents) : home ? "Price on request" : "Not for sale"],
     ...(home ? [["Area", p.area ?? ""], ["Home", homeLine(p)], ["Listed by", [p.listedBy, p.listedBroker].filter(Boolean).join(", ")]] : []),
     ["Shipping", home || p.status === "sold" || p.priceCents == null ? "" : p.shippingCents ? money(p.shippingCents) : "Free"],
     ["Curator", p.curatorName],
@@ -1000,7 +955,7 @@ app.post("/api/pieces/:id/inquiry", async (req, res) => {
   if (b.website) return void res.json({ sent: true }); // hidden field filled in: a bot. Pretend it worked.
   if (tooManyAsks(req.ip ?? "unknown")) return void res.status(429).json({ error: "Too many messages. Please try again later." });
   const p = await loadPiece(req.params.id);
-  if (!p || p.approval !== "approved" || (p.kind === "homes" && !(await canSeeHomes(req)))) return void res.status(404).json({ error: "Piece not found" });
+  if (!p || (p.kind === "homes" && !(await canSeeHomes(req)))) return void res.status(404).json({ error: "Piece not found" });
   if (p.kind === "homes") {
     // Home inquiries come to the admins, laid out in the order of the brokerage's referral form.
     if (!b.name || !b.phone || !b.agent) return void res.status(400).json({ error: "Please add your name, phone and whether you have an agent." });
@@ -1032,7 +987,7 @@ app.post("/api/pieces/:id/inquiry", async (req, res) => {
     preview: `${b.name} asked about ${p.title}`, heading: "An inquiry", sub: p.title,
     body: `<table role="presentation" style="border-collapse:collapse;margin:0 0 18px">`
       + row("Name", esc(b.name)) + row("Email", esc(b.email)) + (b.phone ? row("Phone", esc(b.phone)) : "")
-      + row(p.pieceKind === "find" ? "Find" : "Piece", `${esc(p.title)}${p.priceCents != null ? ` · ${esc(money(p.priceCents))}` : ""}${p.sourceName ? ` · ${esc(p.sourceName)}` : ""}`) + row("Curator", esc(p.curatorName)) + `</table>`
+      + row("Piece", `${esc(p.title)}${p.priceCents != null ? ` · ${esc(money(p.priceCents))}` : ""}`) + row("Curator", esc(p.curatorName)) + `</table>`
       + `<div style="margin:0 0 18px;padding:2px 0 2px 14px;border-left:3px solid #bdb5a3;white-space:pre-wrap;font-size:16px;line-height:1.6">${esc(b.message)}</div>`
       + para("Reply to this email to answer them. When you're ready, send the invitation to purchase from Admin.")
       + button("Open inquiries", `${BASE_URL}/admin#inquiries`),
@@ -1066,25 +1021,6 @@ app.post("/api/admin/homes", needAdmin, async (req, res) => {
   await db.insert(settings).values({ key: "homes", value }).onConflictDoUpdate({ target: settings.key, set: { value } });
   res.json({ homes: value });
 });
-// --- Approvals: everything a curator adds waits here until an admin approves it ---
-app.get("/api/admin/approvals", needAdmin, async (_req, res) => {
-  const rows = await db.select({
-    id: pieces.id, title: pieces.title, description: pieces.description, kind: pieces.kind, imageUrl: pieces.imageUrl,
-    priceCents: pieces.priceCents, sourceName: pieces.sourceName, createdAt: pieces.createdAt,
-    channelTitle: channels.title, channelSlug: channels.slug, curator: user.name,
-  }).from(pieces).innerJoin(channels, eq(channels.id, pieces.channelId)).innerJoin(user, eq(user.id, channels.curatorId))
-    .where(eq(pieces.approval, "pending")).orderBy(pieces.createdAt);
-  res.json({ items: rows.map((r) => ({ ...r, imageUrl: thumbOf(r.imageUrl) })) });
-});
-app.post("/api/admin/pieces/:id/approval", needAdmin, async (req, res) => {
-  const b = z.object({ approval: z.enum(["approved", "declined"]) }).parse(req.body);
-  // Approving counts as new for followers: the next digest includes it.
-  const [row] = await db.update(pieces).set({ approval: b.approval, notifiedAt: null, ...(b.approval === "approved" ? { createdAt: new Date() } : {}) })
-    .where(eq(pieces.id, req.params.id)).returning({ id: pieces.id, approval: pieces.approval });
-  if (!row) return void res.status(404).json({ error: "Not found" });
-  res.json(row);
-});
-
 app.post("/api/admin/digest", needAdmin, async (_req, res) => res.json(await runDigest()));
 app.get("/api/admin/sample", needAdmin, async (_req, res) => res.json(await sampleStatus()));
 app.post("/api/admin/sample", needAdmin, async (_req, res) => res.json(await addSample()));
@@ -1308,9 +1244,8 @@ app.get("/admin", async (req, res) => {
     </script>`;
 
   res.send(page("Admin — Curators Row", `
-    <header><div><h1>Admin</h1><p>Approvals and inquiries waiting on you, and the curators you've invited.</p></div></header>
-    <div class="msg" id="approvals"><h2>Approvals</h2><p class="sub">Pieces and finds curators have added. Nothing is public until you approve it.</p><div id="aps"></div></div>
-    <div class="msg" id="inquiries" style="border-top:1px solid var(--line)"><h2>Inquiries</h2><p class="sub">Send an invitation and the piece is held for that buyer for 48 hours, at its listed price.</p><div id="iqs"></div></div>
+    <header><div><h1>Admin</h1><p>Inquiries waiting on you, and the curators you've invited.</p></div></header>
+    <div class="msg" id="inquiries"><h2>Inquiries</h2><p class="sub">Send an invitation and the piece is held for that buyer for 48 hours, at its listed price.</p><div id="iqs"></div></div>
     ${curatorsHtml}
     <div class="msg" id="homes" style="border-top:1px solid var(--line)"><h2>Homes</h2><p class="sub">${hOn ? "Homes are public, inquire only." : "Homes are hidden from everyone but you."}</p>
       <button id="homesBtn" class="ghost" data-on="${hOn}">${hOn ? "Turn homes off" : "Turn homes on"}</button></div>
@@ -1370,43 +1305,17 @@ app.get("/admin", async (req, res) => {
         else if (live) act.append(h('p', { class: 'st' }, 'Invited · held until ' + when(q.heldUntil)), copy, decline);
         else if (held) act.append(h('p', { class: 'st wait' }, place, ' · held for ' + held.name + ' until ' + when(held.heldUntil)), decline);
         else if (q.status === 'invited') act.append(place || h('p', { class: 'st' }, 'Invitation ended'), invite('Send again', 'ghost'), decline);
-        else if (q.kind === 'find') act.append(h('a', { href: 'mailto:' + encodeURIComponent(q.email) + '?subject=' + encodeURIComponent(q.title) }, 'Reply by email'), decline);
         else act.append(place, invite('Send invitation'), decline);
         root.append(h('div', { class: 'iq' },
           h('a', { href: '/p/' + q.pieceId }, h('img', { src: q.imageUrl, alt: '' })),
           h('div', {},
-            h('p', { class: 't' }, q.title, h('span', {}, ' · ' + (q.kind === 'find' ? 'Find' : q.priceCents != null ? money(q.priceCents) : 'No price') + ' · ' + q.curator)),
+            h('p', { class: 't' }, q.title, h('span', {}, ' · ' + money(q.priceCents) + ' · ' + q.curator)),
             h('p', {}, [q.name, q.email, q.phone].filter(Boolean).join(' · ') + ' · ' + day(q.createdAt)),
             h('p', { class: 'm' }, '“' + q.message + '”')),
           act, msg));
       }
     }
     loadInquiries();
-
-    async function loadApprovals() {
-      const root = document.getElementById('aps'); const { j } = await call('GET', '/api/admin/approvals');
-      root.replaceChildren();
-      const items = j.items || [];
-      if (!items.length) { root.append(h('small', {}, 'Nothing waiting. When a curator adds a piece or a find, it shows up here.')); return; }
-      for (const it of items) {
-        const msg = h('div', { class: 'iq-msg' });
-        const decide = (approval, label, cls) => h('button', { class: cls || '', onclick: async (e) => {
-          e.target.disabled = true;
-          const { ok, j: r } = await call('POST', '/api/admin/pieces/' + it.id + '/approval', { approval });
-          if (ok) loadApprovals(); else { msg.textContent = r.error || 'Failed'; e.target.disabled = false; }
-        } }, label);
-        const src = it.sourceName || '';
-        root.append(h('div', { class: 'iq' },
-          h('a', { href: '/p/' + it.id }, h('img', { src: it.imageUrl, alt: '' })),
-          h('div', {},
-            h('p', { class: 't' }, it.title, h('span', {}, ' · ' + (it.kind === 'find' ? 'Find' : (it.priceCents != null ? money(it.priceCents) : 'Not for sale')) + ' · ' + it.curator)),
-            h('p', {}, it.channelTitle + ' · ' + day(it.createdAt)),
-            src ? h('p', {}, (it.kind === 'find' ? 'Seen at ' : 'Source: '), src) : '',
-            it.description ? h('p', { class: 'm' }, it.description) : ''),
-          h('div', { class: 'a' }, decide('approved', 'Approve'), decide('declined', 'Decline', 'ghost')), msg));
-      }
-    }
-    loadApprovals();
     </script>`));
 });
 
@@ -1415,7 +1324,7 @@ app.get("/api/pieces/brief", async (req, res) => {
   const ids = String(req.query.ids ?? "").split(",").filter((x) => /^[0-9a-f-]{36}$/.test(x)).slice(0, 200);
   if (!ids.length) return void res.json([]);
   const rows = await db.select({ id: pieces.id, title: pieces.title, priceCents: pieces.priceCents, status: pieces.status, imageUrl: pieces.imageUrl })
-    .from(pieces).where(and(inArray(pieces.id, ids), live));
+    .from(pieces).where(inArray(pieces.id, ids));
   res.json(rows.map((r) => ({ ...r, imageUrl: thumbOf(r.imageUrl) })));
 });
 app.get("/saved", (_req, res) => {
@@ -1449,10 +1358,10 @@ app.get("/", async (req, res) => {
   const cards: string[] = [];
   for (const c of chs) {
     if (c.kind === "homes" && !showHomes) continue;
-    const ps = await db.select().from(pieces).where(and(eq(pieces.channelId, c.id), live)).orderBy(desc(pieces.createdAt));
+    const ps = await db.select().from(pieces).where(eq(pieces.channelId, c.id)).orderBy(desc(pieces.createdAt));
     if (!ps.length) continue;
     const cover = ps.find((p) => p.status === "available") ?? ps[0];
-    cards.push(tile(`/c/${c.slug}`, thumbOf(cover.imageUrl), c.title, `by ${c.curator} · ${ps.length} ${c.kind === "homes" ? "home" : "item"}${ps.length === 1 ? "" : "s"}`, "", ""));
+    cards.push(tile(`/c/${c.slug}`, thumbOf(cover.imageUrl), c.title, `by ${c.curator} · ${ps.length} ${c.kind === "homes" ? "home" : "piece"}${ps.length === 1 ? "" : "s"}`, "", ""));
   }
   res.send(page("Curators Row", `<header class="intro bare"><h1 class="sr">Collected channels</h1><p>Considered homes, furnishings and lighting.</p></header>
     ${cards.length ? wall(cards.join("")) : `<div class="intro bare" style="padding-top:28px"><p style="color:var(--muted)">New pieces are on their way.</p></div>`}`));
