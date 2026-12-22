@@ -7,7 +7,8 @@ import { people } from "./db/schema.js";
 import { CLIENT_JS, ICON, esc, page } from "./views.js";
 
 // People: who we work with and recommend, by what they do. Signed-in curators can look anyone up;
-// only admins add, edit or remove. Someone without contact details is introduced through hello@.
+// only admins add, edit or remove. What they do isn't printed: it groups
+// the list, answers the search box, and is the heading screen readers hear.
 const HELLO = "hello@curatorsrow.com";
 type Person = typeof people.$inferSelect;
 type Who = { email: string } | null;
@@ -32,8 +33,7 @@ const row = (p: Person, admin: boolean) => {
     p.email ? `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>` : "",
     p.phone ? `<a href="tel:${esc(p.phone.replace(/[^0-9+]/g, ""))}">${esc(p.phone)}</a>` : "",
   ].filter(Boolean);
-  if (!links.length) links.push(`<a href="mailto:${HELLO}?subject=${encodeURIComponent(`Introduction to ${p.name}`)}">Ask us for an introduction</a>`);
-  return `<li class="who" data-id="${esc(p.id)}"><div class="who-in"><h3>${esc(p.name)}</h3>${p.note ? `<p>${esc(p.note)}</p>` : ""}<div class="who-links">${links.join("")}</div></div>
+  return `<li class="who" data-id="${esc(p.id)}"><div class="who-in"><h3>${esc(p.name)}</h3>${p.note ? `<p>${esc(p.note)}</p>` : ""}${links.length ? `<div class="who-links">${links.join("")}</div>` : ""}</div>
     ${admin ? `<div class="acts"><button type="button" class="ib soft" data-edit aria-label="Edit ${esc(p.name)}" title="Edit ${esc(p.name)}">${ICON.pencil}</button><button type="button" class="ib soft" data-del aria-label="Remove ${esc(p.name)}" title="Remove ${esc(p.name)}">${ICON.trash}</button></div>` : ""}</li>`;
 };
 
@@ -45,15 +45,14 @@ const peoplePage = (list: Person[], admin: boolean) => {
   <header><div><h1>People</h1><p>Who we work with, and who we recommend.</p></div></header>
   <style>
     .ppl-find{padding:22px 0}.ppl-find input{width:100%;max-width:440px}
-    .ppl-g{display:grid;grid-template-columns:180px 1fr;gap:0 24px;border-top:1px solid var(--line);scroll-margin-top:80px}.ppl-g[hidden],.who[hidden]{display:none}
-    .ppl-g h2{font-size:14px;font-weight:400;color:var(--muted);margin:0;padding:18px 0;line-height:24px}
+    .ppl-g{position:relative;border-top:1px solid var(--line);scroll-margin-top:80px}.ppl-g[hidden],.who[hidden]{display:none}
+    .ppl-g h2{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
     .ppl-g ul{list-style:none;margin:0;padding:0}
     .who{display:flex;gap:14px;justify-content:space-between;align-items:flex-start;padding:18px 0}.who+.who{border-top:1px solid var(--line)}
     .who-in{min-width:0}.who h3{font-size:16px;font-weight:400;margin:0;line-height:24px}.who p{font-size:16px;margin:2px 0 0}
     .who-links{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:6px;font-size:14px;overflow-wrap:anywhere}
     .who .acts{flex:none}.who form{flex:1}
     .ppl-add{border-top:1px solid var(--line);padding:14px 0 30px}.ppl-add form{margin-top:8px}
-    @media(max-width:600px){.ppl-g{grid-template-columns:1fr}.ppl-g h2{padding:18px 0 0}.ppl-g .who:first-child{padding-top:8px}}
   </style>
   <div class="ppl-find"><input type="search" id="find" placeholder="Look up a name or a service" aria-label="Look up a name or a service"></div>
   ${sorted.map((g) => `<section class="ppl-g" id="${esc(slug(g[0].kind))}"><h2>${esc(g[0].kind)}</h2><ul>${g.map((p) => row(p, admin)).join("")}</ul></section>`).join("")}
@@ -100,7 +99,6 @@ const peoplePage = (list: Person[], admin: boolean) => {
         field('website', 'Website (optional)', { maxlength: '300', inputmode: 'url', autocapitalize: 'off' }),
         field('email', 'Email (optional)', { type: 'email', maxlength: '200' }),
         field('phone', 'Phone (optional)', { type: 'tel', maxlength: '40' }),
-        h('small', { class: 'tip' }, 'With no website, email or phone, curators are asked to come to you for an introduction.'),
         cancel ? h('div', { class: 'acts left' }, btn, h('button', { type: 'button', class: 'ghost', onclick: cancel }, 'Cancel')) : btn, out);
       return f;
     };
