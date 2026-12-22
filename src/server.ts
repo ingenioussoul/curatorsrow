@@ -496,7 +496,7 @@ app.get("/me", async (req, res) => {
     // With opts.cover, the first photo is the cover: it can be framed, and any other can take its place.
     function photoPicker(opts) {
       let items = [], uploads = Promise.resolve();
-      const list = h('div', { class: 'pick-list' }), note = h('small', { class: 'tip' });
+      const list = h('div', { class: 'pick-list' }), frame = h('div', {}), note = h('small', { class: 'tip' });
       const file = h('input', { type: 'file', accept: 'image/*', multiple: '', hidden: '', onchange: () => {
         const photos = [...file.files]; file.value = '';
         const room = opts.max - items.length;
@@ -504,14 +504,14 @@ app.get("/me", async (req, res) => {
         for (const p of photos.slice(0, room)) items.push(item(p));
         draw();
       } });
-      const pick = h('button', { type: 'button', class: 'ghost', onclick: () => file.click() }, 'Choose photos');
+      const pick = h('button', { type: 'button', class: 'ghost pick-add', onclick: () => file.click() }, '+ Choose photos');
       const link = (text, fn) => h('a', { href: '#', onclick: (e) => { e.preventDefault(); fn(); } }, text);
 
       function item(photo) {
         const it = { original: null, cutout: null, job: null, framed: null };
         const img = h('img', { class: 'preview', alt: '', src: URL.createObjectURL(photo) });
         const status = h('small', { class: 'tip' }, 'Uploading…'), slot = h('div', {}), acts = h('div', { class: 'pick-acts' });
-        const box = h('input', { type: 'checkbox' }), row = h('label', { class: 'keep', hidden: '' }, box, ' Remove the background');
+        const box = h('input', { type: 'checkbox' }), row = h('label', { class: 'keep', hidden: '' }, box, ' Remove background');
         const chosen = () => (box.checked && it.cutout) || it.original;
         const show = () => { it.framed = null; slot.replaceChildren(); img.src = chosen(); it.draw(items[0] === it); };
         // The cut-out is made only when it's asked for.
@@ -534,7 +534,7 @@ app.get("/me", async (req, res) => {
           cap.hidden = !(opts.cover && first && items.length > 1);
         };
         const cap = h('b', { hidden: '' }, 'Cover');
-        it.el = h('div', { class: 'pick' }, img, h('div', { class: 'pick-side' }, cap, status, row, acts), slot);
+        it.el = h('div', { class: 'pick' }, img, h('div', { class: 'pick-side' }, cap, status, row, acts)); it.slot = slot;
         // One upload at a time, so a handful of large photos doesn't choke a phone connection.
         it.up = uploads = uploads.then(async () => {
           if (!items.includes(it)) return;
@@ -551,13 +551,15 @@ app.get("/me", async (req, res) => {
       }
       const draw = () => {
         // Keep elements in place where possible; only the order and the controls change.
-        list.replaceChildren(...items.map((it) => it.el));
+        list.replaceChildren(...items.map((it) => it.el), pick); // the add button is the next tile in the row
+        frame.replaceChildren(...(items.length ? [items[0].slot] : []));
         items.forEach((it, i) => it.draw(i === 0));
-        pick.textContent = items.length ? 'Add more photos' : 'Choose photos';
+        pick.textContent = items.length ? '+ Add more' : '+ Choose photos';
         pick.hidden = items.length >= opts.max;
         if (opts.onchange) opts.onchange(items.length);
       };
-      return { el: h('div', { class: 'picker' }, list, h('div', {}, pick), file, note),
+      list.append(pick);
+      return { el: h('div', { class: 'picker' }, list, frame, file, note),
         ready: async () => { const out = []; for (const it of items.slice()) out.push(await it.ready()); return out; } };
     }
 
@@ -584,13 +586,13 @@ app.get("/me", async (req, res) => {
       const draw = () => {
         box.replaceChildren(
           h('p', { class: 'tip' }, list.length ? 'The cover comes first; these follow in this order.' : 'Add up to 5 more photos: details, the back, a maker’s mark.'),
-          h('div', { class: 'ph-list' }, ...list.map((u, i) => h('div', { class: 'ph' },
+          h('div', { class: 'ph-line' }, h('div', { class: 'ph-list' }, ...list.map((u, i) => h('div', { class: 'ph' },
             h('img', { src: thumb(u), alt: '' }),
             h('div', { class: 'ph-acts' },
               i ? h('a', { href: '#', 'aria-label': 'Move earlier', onclick: (e) => { e.preventDefault(); move(i, -1); } }, '←') : '',
               i < list.length - 1 ? h('a', { href: '#', 'aria-label': 'Move later', onclick: (e) => { e.preventDefault(); move(i, 1); } }, '→') : '',
               h('a', { href: '#', onclick: (e) => { e.preventDefault(); if (confirm('Remove this photo?')) save(list.filter((_, j) => j !== i)); } }, 'Remove'))))),
-          list.length < 5 ? adder() : '',
+            list.length < 5 ? adder() : ''),
           h('div', { class: 'pe-act' }, h('a', { href: '#', onclick: (e) => { e.preventDefault(); close(); reload(); } }, 'Done')), msg);
       };
       draw(); return box;
