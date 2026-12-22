@@ -12,7 +12,7 @@ import { mailDiagnostics, sendMail } from "./mail.js";
 import { setupDatabase } from "./setup.js";
 import { runDigest, startDigestScheduler } from "./digest.js";
 import { SAMPLE_DOMAIN, addSample, fillSamplePhotos, removeSample, sampleStatus } from "./sample.js";
-import { IMG_FILE, IMG_PATH, deletePhoto, getPhoto, reframePhoto, refitCutout, saveCutout, savePhoto, storageCheck, storageConfig, storageReady, thumbOf } from "./storage.js";
+import { IMG_FILE, IMG_PATH, deletePhoto, getPhoto, reframePhoto, refitCutout, cutoutStored, savePhoto, storageCheck, storageConfig, storageReady, thumbOf } from "./storage.js";
 import { CLIENT_JS, ICON, esc, heartBtn, markFollowing, money, page, tile, wall } from "./views.js";
 import { button, emailShell, p as para } from "./emailTemplate.js";
 import { finePrintPage } from "./policies.js";
@@ -121,6 +121,7 @@ app.post("/api/channels/:id/pieces", needCurator, async (req, res) => {
     shippingCents: z.number().int().min(0).max(1_000_000).optional(),
     imageUrl: z.union([z.url(), z.string().regex(IMG_PATH)]),
     imageSource: z.string().regex(IMG_PATH).optional(),
+    photos: z.array(z.string().regex(IMG_PATH)).max(5).optional(), // extra photos after the cover, in order
     // Homes only
     area: z.string().trim().max(80).optional(),
     beds: z.number().int().min(0).max(99).optional(),
@@ -146,9 +147,13 @@ app.post("/api/upload", needCurator, express.raw({ type: ["image/*", "applicatio
   let originalUrl: string;
   try { originalUrl = await savePhoto(req.body); }
   catch { return void res.status(400).json({ error: "That file isn't a photo we can read. Try a JPG or PNG." }); }
-  // The cut-out is the default; the original is kept so the curator can switch back.
-  const cutoutUrl = await saveCutout(req.body);
-  res.status(201).json({ imageUrl: cutoutUrl ?? originalUrl, cutoutUrl, originalUrl });
+  res.status(201).json({ originalUrl });
+});
+
+// Background removal, only when the curator asks for it. The stored original is kept, so they can switch back.
+app.post("/api/cutout", needCurator, async (req, res) => {
+  const b = z.object({ src: z.string().regex(IMG_PATH) }).parse(req.body);
+  res.status(201).json({ cutoutUrl: await cutoutStored(b.src) });
 });
 
 // Framing: place a stored photo in the 3:4 tile (zoom and position). Returns a new photo; the source is kept.
@@ -482,7 +487,81 @@ app.get("/me", async (req, res) => {
     }
     const ownPhoto = (u) => String(u || '').startsWith('/img/');
 
-    // Extra photos after the cover (up to 5): add with the same background choice as the cover, reorder, remove.
+    async function uploadPiecePhoto(photo) {
+      const up = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': photo.type || 'application/octet-stream' }, body: photo });
+      const uj = await up.json().catch(() => ({})); if (!up.ok) throw new Error(uj.error || 'Upload failed');
+      return uj.originalUrl;
+    }
+    // Choose new photos: several at once, each with its own delete and an optional background removal.
+    // With opts.cover, the first photo is the cover: it can be framed, and any other can take its place.
+    function photoPicker(opts) {
+      let items = [], uploads = Promise.resolve();
+      const list = h('div', { class: 'pick-list' }), note = h('small', { class: 'tip' });
+      const file = h('input', { type: 'file', accept: 'image/*', multiple: '', hidden: '', onchange: () => {
+        const photos = [...file.files]; file.value = '';
+        const room = opts.max - items.length;
+        note.textContent = photos.length > room ? 'Up to ' + opts.max + ' photos, so only the first ' + room + ' were added.' : '';
+        for (const p of photos.slice(0, room)) items.push(item(p));
+        draw();
+      } });
+      const pick = h('button', { type: 'button', class: 'ghost', onclick: () => file.click() }, 'Choose photos');
+      const link = (text, fn) => h('a', { href: '#', onclick: (e) => { e.preventDefault(); fn(); } }, text);
+
+      function item(photo) {
+        const it = { original: null, cutout: null, job: null, framed: null };
+        const img = h('img', { class: 'preview', alt: '', src: URL.createObjectURL(photo) });
+        const status = h('small', { class: 'tip' }, 'Uploading…'), slot = h('div', {}), acts = h('div', { class: 'pick-acts' });
+        const box = h('input', { type: 'checkbox' }), row = h('label', { class: 'keep', hidden: '' }, box, ' Remove the background');
+        const chosen = () => (box.checked && it.cutout) || it.original;
+        const show = () => { it.framed = null; slot.replaceChildren(); img.src = chosen(); it.draw(items[0] === it); };
+        // The cut-out is made only when it's asked for.
+        box.onchange = () => {
+          if (!box.checked || it.cutout) { status.textContent = box.checked ? 'Background removed.' : 'Photo ready.'; show(); return; }
+          status.textContent = 'Removing the background…'; show();
+          it.job = it.job || api('POST', '/api/cutout', { src: it.original }).then((j) => {
+            if (!j.cutoutUrl) throw new Error('This background couldn’t be removed cleanly, so the original photo is used.');
+            it.cutout = j.cutoutUrl;
+            if (box.checked) { status.textContent = 'Background removed.'; show(); }
+          }).catch((err) => { it.job = null; if (box.checked) { box.checked = false; status.textContent = err.message; show(); } });
+        };
+        it.draw = (first) => {
+          if (!first || !opts.cover) slot.replaceChildren();
+          img.src = first && opts.cover && it.framed ? it.framed : it.original ? chosen() : img.src;
+          acts.replaceChildren(
+            opts.cover && first && it.original && (!box.checked || it.cutout) ? link('Adjust framing', () => slot.replaceChildren(framer(chosen(), (url) => { it.framed = url; img.src = url; slot.replaceChildren(); }, () => slot.replaceChildren()))) : '',
+            opts.cover && !first ? link('Make cover', () => { items = [it, ...items.filter((x) => x !== it)]; draw(); }) : '',
+            h('button', { type: 'button', class: 'ghost', onclick: () => { items = items.filter((x) => x !== it); note.textContent = ''; draw(); } }, 'Delete photo'));
+          cap.hidden = !(opts.cover && first && items.length > 1);
+        };
+        const cap = h('b', { hidden: '' }, 'Cover');
+        it.el = h('div', { class: 'pick' }, img, h('div', { class: 'pick-side' }, cap, status, row, acts), slot);
+        // One upload at a time, so a handful of large photos doesn't choke a phone connection.
+        it.up = uploads = uploads.then(async () => {
+          if (!items.includes(it)) return;
+          try { it.original = await uploadPiecePhoto(photo); status.textContent = 'Photo ready.'; row.hidden = Boolean(opts.home); if (items.includes(it)) it.draw(items[0] === it); }
+          catch (err) { it.error = err.message; status.textContent = err.message; }
+        });
+        // What to save. A failed upload or background removal stops the save so the curator can decide.
+        it.ready = async () => {
+          await it.up; if (it.error) throw new Error('One photo didn’t upload. Delete it, or choose it again.');
+          if (box.checked) { if (it.job) await it.job; if (!box.checked) throw new Error('A background wasn’t removed. Save again to use the original photo.'); }
+          return { url: chosen(), framed: it.framed };
+        };
+        return it;
+      }
+      const draw = () => {
+        // Keep elements in place where possible; only the order and the controls change.
+        list.replaceChildren(...items.map((it) => it.el));
+        items.forEach((it, i) => it.draw(i === 0));
+        pick.textContent = items.length ? 'Add more photos' : 'Choose photos';
+        pick.hidden = items.length >= opts.max;
+        if (opts.onchange) opts.onchange(items.length);
+      };
+      return { el: h('div', { class: 'picker' }, list, h('div', {}, pick), file, note),
+        ready: async () => { const out = []; for (const it of items.slice()) out.push(await it.ready()); return out; } };
+    }
+
+    // Extra photos after the cover (up to 5): add, reorder, remove.
     function photosPanel(p, reload, close) {
       let list = (p.photos || []).slice();
       const box = h('div', { class: 'photos-panel' }), msg = h('small', {});
@@ -493,25 +572,14 @@ app.get("/me", async (req, res) => {
       };
       const move = (i, d) => { const n = list.slice(); const [x] = n.splice(i, 1); n.splice(i + d, 0, x); save(n); };
       const adder = () => {
-        const keep = h('input', { type: 'checkbox' });
-        const keepRow = h('label', { class: 'keep', hidden: '' }, keep, ' Keep the original background');
-        const prev = h('img', { class: 'preview', alt: '', hidden: '' }), status = h('small', { class: 'tip' });
-        let urls = null;
-        const show = () => { prev.src = keep.checked || !urls.cutoutUrl ? urls.originalUrl : urls.cutoutUrl; };
-        keep.onchange = show;
-        const add = h('button', { type: 'button', hidden: '', onclick: () => save(list.concat(keep.checked || !urls.cutoutUrl ? urls.originalUrl : urls.cutoutUrl)) }, 'Add photo');
-        const file = h('input', { type: 'file', accept: 'image/*', onchange: async () => {
-          const photo = file.files[0]; if (!photo) return;
-          urls = null; add.hidden = true; keepRow.hidden = true; keep.checked = false;
-          prev.src = URL.createObjectURL(photo); prev.hidden = false; status.textContent = 'Removing the background…';
-          try {
-            const up = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': photo.type || 'application/octet-stream' }, body: photo });
-            const uj = await up.json().catch(() => ({})); if (!up.ok) throw new Error(uj.error || 'Upload failed');
-            urls = uj; show(); keepRow.hidden = !uj.cutoutUrl; add.hidden = false;
-            status.textContent = uj.cutoutUrl ? 'Background removed.' : 'This background couldn’t be removed cleanly, so the original photo is used.';
-          } catch (err) { status.textContent = err.message; }
-        } });
-        return h('div', { class: 'stack' }, file, status, prev, keepRow, add);
+        const add = h('button', { type: 'button', hidden: '', onclick: async () => {
+          add.disabled = true; msg.textContent = 'Finishing the photos…';
+          try { const got = await picker.ready(); await save(list.concat(got.map((g) => g.url))); }
+          catch (err) { msg.textContent = err.message; }
+          add.disabled = false;
+        } }, 'Save photos');
+        const picker = photoPicker({ max: 5 - list.length, onchange: (n) => { add.hidden = !n; } });
+        return h('div', { class: 'stack' }, picker.el, add);
       };
       const draw = () => {
         box.replaceChildren(
@@ -562,58 +630,25 @@ app.get("/me", async (req, res) => {
 
     function addPieceForm(ch, reload) {
       const home = ch.kind === 'homes';
-      const out = h('p', {});
-      const preview = h('img', { class: 'preview', alt: '', hidden: '' });
-      const status = h('small', { class: 'tip' });
-      const keep = h('input', { type: 'checkbox' });
-      const keepRow = h('label', { class: 'keep', hidden: '' }, keep, ' Keep the original background');
-      // Optional framing of the chosen photo; cleared whenever the photo or background choice changes.
-      let framed = null;
-      const frameSlot = h('div', {});
-      const chosen = () => (home || keep.checked || !urls.cutoutUrl ? urls.originalUrl : urls.cutoutUrl);
-      const frameLink = h('a', { href: '#', class: 'photo-pick', hidden: '', onclick: (e) => {
-        e.preventDefault(); if (!urls) return;
-        const src = chosen();
-        frameSlot.replaceChildren(framer(src, (url) => { framed = { url, src }; preview.src = url; frameSlot.replaceChildren(); }, () => frameSlot.replaceChildren()));
-      } }, 'Adjust framing');
-      // The photo uploads as soon as it's picked, so the curator sees the cut-out before saving.
-      let upload = null, urls = null;
-      const show = () => { if (!urls) return; framed = null; frameSlot.replaceChildren(); preview.src = chosen(); preview.hidden = false; frameLink.hidden = false; };
-      keep.onchange = show;
-      const file = h('input', { name: 'photo', type: 'file', accept: 'image/*', required: '', onchange: () => {
-        const photo = file.files[0]; urls = null; keep.checked = false; keepRow.hidden = true; framed = null; frameLink.hidden = true; frameSlot.replaceChildren();
-        if (!photo) { upload = null; preview.hidden = true; status.textContent = ''; return; }
-        preview.src = URL.createObjectURL(photo); preview.hidden = false;
-        status.textContent = home ? 'Uploading…' : 'Removing the background…';
-        const mine = upload = (async () => {
-          const up = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': photo.type || 'application/octet-stream' }, body: photo });
-          const uj = await up.json().catch(() => ({})); if (!up.ok) throw new Error(uj.error || 'Upload failed');
-          return uj;
-        })();
-        mine.then((uj) => {
-          if (upload !== mine) return;
-          if (home) { urls = { originalUrl: uj.originalUrl }; show(); status.textContent = 'Photo ready.'; return; }
-          urls = uj; show(); keepRow.hidden = !uj.cutoutUrl;
-          status.textContent = uj.cutoutUrl ? 'Background removed.' : 'This background couldn’t be removed cleanly, so the original photo is used.';
-        }, (err) => { if (upload === mine) status.textContent = err.message; });
-      } });
+      const out = h('p', {}), btn = h('button', {}, home ? 'Add home' : 'Add piece');
+      const picker = photoPicker({ max: 6, cover: true, home });
       const f = h('form', { class: 'stack', onsubmit: async (e) => {
-        e.preventDefault(); const d = new FormData(f); const btn = f.querySelector('button'); btn.disabled = true;
+        e.preventDefault(); const d = new FormData(f); btn.disabled = true;
         const price = parseFloat(d.get('price')); const ship = parseFloat(d.get('shipping'));
         try {
-          let imageUrl = d.get('imageUrl');
+          let imageUrl = d.get('imageUrl'), imageSource, photos;
           if (ME.storageReady) {
-            if (!upload) throw new Error('Choose a photo');
-            out.textContent = 'Finishing the photo…';
-            const uj = await upload;
-            imageUrl = home || keep.checked || !uj.cutoutUrl ? uj.originalUrl : uj.cutoutUrl;
+            out.textContent = 'Finishing the photos…';
+            const [cover, ...rest] = await picker.ready();
+            if (!cover) throw new Error('Choose a photo');
+            imageUrl = cover.framed || cover.url;
+            imageSource = cover.framed ? cover.url : undefined;
+            photos = rest.map((g) => g.url);
           }
-          const imageSource = framed && framed.src === imageUrl ? imageUrl : undefined;
-          if (imageSource) imageUrl = framed.url;
           out.textContent = 'Saving…';
           const num = (k) => { const n = parseInt(String(d.get(k) || '').replace(/[^0-9]/g, ''), 10); return isNaN(n) ? undefined : n; };
           const txt = (k) => String(d.get(k) || '').trim() || undefined;
-          await api('POST', '/api/channels/' + ch.id + '/pieces', { title: d.get('title'), imageUrl, imageSource,
+          await api('POST', '/api/channels/' + ch.id + '/pieces', { title: d.get('title'), imageUrl, imageSource, photos,
             description: d.get('description') || undefined, priceCents: isNaN(price) ? undefined : Math.round(price * 100),
             ...(home ? { area: txt('area'), beds: num('beds'), baths: txt('baths'), sqft: num('sqft'), listedBy: txt('listedBy'), listedBroker: txt('listedBroker'), listedBrokerUrl: txt('listedBrokerUrl') }
               : { shippingCents: isNaN(ship) ? 0 : Math.round(ship * 100) }) });
@@ -621,12 +656,7 @@ app.get("/me", async (req, res) => {
         } catch (err) { out.textContent = err.message; btn.disabled = false; }
       } },
         h('input', { name: 'title', placeholder: 'Title', required: '' }),
-        ME.storageReady ? file : h('input', { name: 'imageUrl', type: 'url', placeholder: 'Photo link (https://…)', required: '' }),
-        ME.storageReady ? status : null,
-        ME.storageReady ? preview : null,
-        ME.storageReady ? keepRow : null,
-        ME.storageReady ? frameLink : null,
-        ME.storageReady ? frameSlot : null,
+        ME.storageReady ? picker.el : h('input', { name: 'imageUrl', type: 'url', placeholder: 'Photo link (https://…)', required: '' }),
         h('input', { name: 'price', type: 'number', min: '0', step: '0.01', placeholder: home ? 'Price in dollars' : 'Price in dollars (optional)', inputmode: 'decimal' }),
         home ? null : h('input', { name: 'shipping', type: 'number', min: '0', step: '0.01', placeholder: 'Shipping in dollars (0 or blank = free)', inputmode: 'decimal' }),
         home ? null : h('small', { class: 'tip' }, 'Not sure what to charge? Get a quote first: Lugg at lugg.com, or email hello@curatorsrow.com for The Art of Moving or JV Chandelier Services. The buyer pays you this amount; you pay the shipper.'),
@@ -641,7 +671,7 @@ app.get("/me", async (req, res) => {
           h('input', { name: 'listedBrokerUrl', type: 'url', placeholder: 'Brokerage link (https://…)' }),
         ] : []),
         h(home ? 'textarea' : 'input', { name: 'description', placeholder: home ? 'About the home (optional)' : 'Details (optional)' }),
-        h('button', {}, home ? 'Add home' : 'Add piece'), out);
+        btn, out);
       return h('details', {}, h('summary', {}, home ? '+ Add a home' : '+ Add a piece'), f);
     }
 
