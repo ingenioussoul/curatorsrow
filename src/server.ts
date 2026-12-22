@@ -628,8 +628,6 @@ app.get("/me", async (req, res) => {
         ME.storageReady ? frameLink : null,
         ME.storageReady ? frameSlot : null,
         h('input', { name: 'price', type: 'number', min: '0', step: '0.01', placeholder: home ? 'Price in dollars' : 'Price in dollars (optional)', inputmode: 'decimal' }),
-        home ? null : h('input', { name: 'shipping', type: 'number', min: '0', step: '0.01', placeholder: 'Shipping in dollars (0 or blank = free)', inputmode: 'decimal' }),
-        home ? null : h('small', { class: 'tip' }, 'Not sure what to charge? Email hello@curatorsrow.com for a list of recommended shippers. The buyer pays you this amount; you pay the shipper.'),
         ...(home ? [
           h('input', { name: 'area', placeholder: 'Area, e.g. Preston Hollow, Dallas', maxlength: '80' }),
           h('div', { class: 'pair', style: 'grid-template-columns:1fr 1fr 1fr' },
@@ -641,6 +639,8 @@ app.get("/me", async (req, res) => {
           h('input', { name: 'listedBrokerUrl', type: 'url', placeholder: 'Brokerage link (https://…)' }),
         ] : []),
         h(home ? 'textarea' : 'input', { name: 'description', placeholder: home ? 'About the home (optional)' : 'Details (optional)' }),
+        home ? null : h('input', { name: 'shipping', type: 'number', min: '0', step: '0.01', placeholder: 'Shipping in dollars (0 or blank = free)', inputmode: 'decimal' }),
+        home ? null : h('small', { class: 'tip' }, 'Not sure what to charge? Email hello@curatorsrow.com for a list of recommended shippers. The buyer pays you this amount; you pay the shipper.'),
         h('button', {}, home ? 'Add home' : 'Add piece'), out);
       return h('details', {}, h('summary', {}, home ? '+ Add a home' : '+ Add a piece'), f);
     }
