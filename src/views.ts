@@ -111,6 +111,8 @@ svg.out{width:.85em;height:.85em;fill:none;stroke:currentColor;stroke-width:2;ve
 @media(prefers-reduced-motion:reduce){.cards.deck .tile{transition:none}}
 @media(max-width:700px){.wall.stacks{--cw:min(76vw,325px);margin-bottom:34px}.stacks .wall-in{gap:26px;padding-bottom:22px}.stacks .tile>span{padding-right:18px}.stacks .tile b{padding-right:18px}.stacks .p2{box-shadow:6px 6px 0 -1px #faf8f3,6px 6px 0 0 var(--line)}.stacks .p3{box-shadow:6px 6px 0 -1px #faf8f3,6px 6px 0 0 var(--line),12px 12px 0 -1px #faf8f3,12px 12px 0 0 var(--line)}}
 @media(max-width:600px){.wall.cards{--gut:18px}}
+/* A card on its own fills the text width, as long as its name still fits on the first screen; never smaller than in a row. */
+@media(max-width:700px){.wall.cards.one{--cw:max(min(76vw,325px),min(100vw - 2*var(--gut),420px,(100svh - 150px)/1.4))}}
 .prow .ib.soft,.chead .ib.soft{width:34px;height:34px}.ib.soft[aria-expanded=true]{background:rgba(91,101,53,.22)}
 .chead>div:first-child{flex:1;min-width:0}.chead .ptools{margin-left:0}.ptools svg.out{margin-left:6px}
 .ptools{flex-basis:100%;margin-left:78px}.ptools[hidden]{display:none}.ptools button,.ptools a{display:flex;align-items:center;width:100%;min-height:44px;box-sizing:border-box;padding:0;background:none;border:0;border-top:1px solid var(--line);font:inherit;font-size:14px;color:var(--olive-d);text-align:left;text-decoration:none}.ptools button:hover,.ptools a:hover{background:none;color:var(--ink)}
