@@ -13,7 +13,7 @@ import { setupDatabase } from "./setup.js";
 import { runDigest, startDigestScheduler } from "./digest.js";
 import { SAMPLE_DOMAIN, addSample, fillSamplePhotos, removeSample, sampleStatus } from "./sample.js";
 import { IMG_FILE, IMG_PATH, deletePhoto, getPhoto, reframePhoto, refitCutout, saveCutout, savePhoto, storageCheck, storageConfig, storageReady, thumbOf } from "./storage.js";
-import { CLIENT_JS, ICON, esc, heartBtn, markFollowing, money, page, tile, wall } from "./views.js";
+import { CLIENT_JS, ICON, esc, heartBtn, markFollowing, money, page, tile, cardWall, wall } from "./views.js";
 import { button, emailShell, p as para } from "./emailTemplate.js";
 import { peopleRouter } from "./people.js";
 import { finePrintPage } from "./policies.js";
@@ -232,7 +232,7 @@ app.get("/c/:slug", async (req, res) => {
   const curatorUrl = await curatorPath(ch.curatorId);
   const items = soldLast(await db.select().from(pieces).where(eq(pieces.channelId, ch.id)).orderBy(desc(pieces.createdAt)));
   const lead = items.find((p) => p.status !== "sold") ?? items[0];
-  const cards = items.map((p) => tile(`/p/${p.id}`, thumbOf(p.imageUrl), p.title, p.status === "sold" ? "Sold" : ch.kind !== "homes" && p.priceCents == null ? "Not for sale" : money(p.priceCents), p.status, p.title, p.id)).join("");
+  const cards = items.map((p) => tile(`/p/${p.id}`, thumbOf(p.imageUrl), p.title, p.status === "sold" ? "Sold" : ch.kind !== "homes" && p.priceCents == null ? "Not for sale" : money(p.priceCents), p.status, p.title, p.id, thumbOf(p.imageUrl) !== p.imageUrl ? p.imageUrl : "")).join("");
   const hidden = ch.kind === "homes" && !(await homesOn()) ? `<div class="thanks">Only you can see this. Homes are off for everyone else until you turn them on in Admin.</div>` : "";
   res.send(page(`${ch.title} — Curators Row`, `
     <header class="bare"><div class="ch-intro"><h1 class="line"><span>${esc(ch.title)}</span> <span class="soft">by <a class="by" href="${esc(curatorUrl)}">${esc(curator?.name ?? "")}</a></span> <button type="button" class="fw" data-pop data-follow-ch="${esc(ch.id)}" aria-controls="followPop" aria-expanded="false">Follow</button></h1>
@@ -246,7 +246,7 @@ app.get("/c/:slug", async (req, res) => {
         <p class="b when-on">You're following this collection. Every email has an unsubscribe link.</p>
         <p class="fine when-off">Unsubscribe anytime, from any email.</p></div>
       </div></header>
-    ${hidden}${wall(cards)}`));
+    ${hidden}${cardWall(cards, items.length)}`));
 });
 
 // --- Follow by email (no account) ---

@@ -104,6 +104,12 @@ svg.out{width:.85em;height:.85em;fill:none;stroke:currentColor;stroke-width:2;ve
 .saved-link svg{width:20px;height:20px;fill:var(--olive);stroke:var(--olive);stroke-width:1.5;stroke-linejoin:round}.top-r{display:flex;align-items:center;gap:4px}
 .tile{position:relative}.tile-a{text-decoration:none;color:inherit}.tile-a::after{content:"";position:absolute;inset:0}.tile .heart{position:absolute;right:16px;bottom:20px;z-index:1}.tile.saveable b,.tile.saveable span{padding-right:36px}
 .buy-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.icons-only{margin:28px 0 6px}.icons-only .ib:first-child{margin-left:-10px}.buy-row .sheet{margin-left:auto;font-size:14px;color:var(--muted)}.ask form.stack{max-width:none}
+.tile-img picture{display:contents}.card-n[hidden]{display:none}
+@media(max-width:700px){.wall.cards{--gut:32px;--cw:min(78vw,335px);border:0;margin:0 calc(-1*var(--gut)) 8px}.cards .wall-in{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding:0 var(--gut);padding:6px var(--gut) 14px;scrollbar-width:none}.cards .wall-in::-webkit-scrollbar{display:none}.cards.one .wall-in{justify-content:center}
+.cards .tile{flex:none;box-sizing:border-box;width:var(--cw);height:calc(var(--cw)*1.4);padding:0 0 18px;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#faf8f3;scroll-snap-align:start;scroll-snap-stop:always}.cards .tile:last-child{scroll-snap-align:end}.cards.one .tile{scroll-snap-align:center}.cards .tile-img{flex:1;aspect-ratio:auto;margin:0 0 12px}.cards .tile b,.cards .tile>span{padding-left:18px;padding-right:62px}.cards .tile b{margin-top:0}.cards .tile .heart{right:8px;bottom:14px}.cards.deck .wall-in{display:block;position:relative;isolation:isolate;overflow:visible;padding:0;height:calc(var(--cw)*1.4 + 34px);touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.cards.deck .tile{position:absolute;top:6px;left:calc(50% - var(--cw)/2 - 10px);transition:transform .32s ease}.cards.deck .tile.drag{transition:none}
+.card-n{position:relative;text-align:center;font:14px var(--sans);color:var(--muted);margin:0 0 48px}.card-n button:not(:focus-visible){position:absolute;width:1px;height:1px;min-height:0;padding:0;overflow:hidden;clip-path:inset(50%)}.card-n button:focus-visible{margin:0 12px}}
+@media(prefers-reduced-motion:reduce){.cards.deck .tile{transition:none}}
+@media(max-width:600px){.wall.cards{--gut:18px}}
 .prow .ib.soft,.chead .ib.soft{width:34px;height:34px}.ib.soft[aria-expanded=true]{background:rgba(91,101,53,.22)}
 .chead>div:first-child{flex:1;min-width:0}.chead .ptools{margin-left:0}.ptools svg.out{margin-left:6px}
 .ptools{flex-basis:100%;margin-left:78px}.ptools[hidden]{display:none}.ptools button,.ptools a{display:flex;align-items:center;width:100%;min-height:44px;box-sizing:border-box;padding:0;background:none;border:0;border-top:1px solid var(--line);font:inherit;font-size:14px;color:var(--olive-d);text-align:left;text-decoration:none}.ptools button:hover,.ptools a:hover{background:none;color:var(--ink)}
@@ -160,11 +166,59 @@ export const page = (title: string, body: string, cls = "", head = "") =>
 <footer class="shell"><div class="foot"><span>Curators Row</span><nav><a href="/standard">The standard</a><a href="/fine-print">The fine print</a></nav></div></footer><script>(function(){var t=document.querySelector(".top");if(t){var f=function(){t.classList.toggle("scrolled",scrollY>4)};f();addEventListener("scroll",f,{passive:true})}})();(function(){var b=document.getElementById("menuBtn"),p=document.getElementById("menuPanel");(function(){var c=document.getElementById("menuChannels");if(location.pathname==="/"){c.className="on";c.setAttribute("aria-current","page")}})();function shut(){p.hidden=true;b.setAttribute("aria-expanded","false")}b.addEventListener("click",function(e){e.stopPropagation();var o=p.hidden;p.hidden=!o;b.setAttribute("aria-expanded",o?"true":"false")});document.addEventListener("click",function(e){if(!p.contains(e.target)||(e.target.closest&&e.target.closest("a")))shut()});document.addEventListener("keydown",function(e){if(e.key==="Escape")shut()});fetch("/api/session").then(function(r){return r.json()}).then(function(s){if(!s.in)return;document.getElementById("menuSign").remove();var m=document.getElementById("menuMore");var I=${JSON.stringify({layers:ICON.layers,box:ICON.box,sliders:ICON.sliders,people:ICON.people})};function L(h,i,t,x){return '<a href="'+h+'"'+(location.pathname===h?' class="on" aria-current="page"':'')+'>'+I[i]+'<span class="sp">'+t.split('').map(function(c){return '<b>'+c+'</b>'}).join('')+'</span>'+(x||'')+'</a>'}var P=L('/partner','people','Profile');m.innerHTML=s.partner?P:L('/me','layers','Studio')+L('/orders','box','Orders',s.toShip?'<i class="count" aria-label="'+s.toShip+' to ship">'+s.toShip+'</i>':'')+L('/people','people','People')+(s.profile?P:'')+(s.admin?L('/admin','sliders','Admin',s.toAnswer?'<i class="count" aria-label="'+s.toAnswer+' to answer">'+s.toAnswer+'</i>':''):'')}).catch(function(){})})();${ICON_JS}</script></body></html>`;
 
 // One tile in the public wall: image, bold name, one quiet line under it.
-export const tile = (href: string, img: string, name: string, sub: string, cls = "", alt = name, saveId = "") => saveId
-  ? `<div class="tile saveable ${cls}"><div class="tile-img"><img src="${esc(img)}" alt="${esc(alt)}" loading="lazy"></div><b><a class="tile-a" href="${esc(href)}">${esc(name)}</a></b><span>${esc(sub)}</span>${heartBtn(saveId, name)}</div>`
+// phoneImg: a larger photo for phones, where a collection's cards nearly fill the screen.
+export const tile = (href: string, img: string, name: string, sub: string, cls = "", alt = name, saveId = "", phoneImg = "") => saveId
+  ? `<div class="tile saveable ${cls}"><div class="tile-img">${phoneImg ? `<picture><source media="(max-width:700px)" srcset="${esc(phoneImg)}">` : ""}<img src="${esc(img)}" alt="${esc(alt)}" loading="lazy">${phoneImg ? "</picture>" : ""}</div><b><a class="tile-a" href="${esc(href)}">${esc(name)}</a></b><span>${esc(sub)}</span>${heartBtn(saveId, name)}</div>`
   : `<a class="tile ${cls}" href="${esc(href)}"><div class="tile-img"><img src="${esc(img)}" alt="${esc(alt)}" loading="lazy"></div><b>${esc(name)}</b><span>${esc(sub)}</span></a>`;
 export const wall = (tiles: string, empty = "Nothing here yet.") =>
   `<div class="wall"><div class="wall-in">${tiles || `<div class="tile none"><span>${esc(empty)}</span></div>`}</div></div>`;
+
+// A collection's pieces. On phones they are a deck of cards: swipe left and the
+// top card goes to the bottom, swipe right and the last one comes back. Without
+// JavaScript the cards sit in a row you scroll; wider screens get the wall.
+export const cardWall = (tiles: string, count: number) => count === 0 ? wall("") :
+  `<div class="wall cards${count === 1 ? " one" : ""}" id="cards"><div class="wall-in" id="cardRow">${tiles}</div></div>${count > 1 ? `<div class="card-n" id="cardNav" hidden><button type="button" id="cardPrev">Previous piece</button><span id="cardN" aria-live="polite">1 of ${count}</span><button type="button" id="cardNext">Next piece</button></div>
+<script>${DECK_JS}</script>` : ""}`;
+
+const DECK_JS = `(function(){
+var wall=document.getElementById("cards"),row=document.getElementById("cardRow"),nav=document.getElementById("cardNav"),label=document.getElementById("cardN");
+var cards=[].slice.call(row.children),n=cards.length,phone=matchMedia("(max-width:700px)"),busy=false,x0=null,y0=0,dx=0,moved=false;
+var OFF="translateX(-125%) rotate(-10deg)",MS=240;
+// The card on top is kept with this history entry, so Back from a piece returns to it.
+var cur=((history.state&&history.state.card)|0)%n;
+function lay(){
+  cards.forEach(function(c,i){var d=(i-cur+n)%n,k=Math.min(d,3);
+    c.style.display=d<4||d===n-1?"":"none"; // cards deep in the deck don't load their photos yet
+    c.style.zIndex=n-d;c.style.transform="translate("+k*7+"px,"+k*7+"px)";c.inert=d>0});
+  label.textContent=(cur+1)+" of "+n;
+}
+function go(k){
+  if(busy)return;if(!k)return lay();
+  busy=true;var to=(cur+k+n)%n,c=cards[k>0?cur:to];c.style.transform=OFF;
+  setTimeout(function(){busy=false;if(!phone.matches)return;if(k<0)c.style.zIndex=n+1;cur=to;lay();history.replaceState(Object.assign({},history.state,{card:cur}),"")},MS);
+}
+function mode(){
+  wall.classList.toggle("deck",phone.matches);nav.hidden=!phone.matches;x0=null;
+  if(phone.matches)return lay();
+  cards.forEach(function(c){c.removeAttribute("style");c.inert=false});
+}
+row.addEventListener("pointerdown",function(e){if(!phone.matches||busy||!e.isPrimary||e.button)return;x0=e.clientX;y0=e.clientY;dx=0;moved=false});
+row.addEventListener("pointermove",function(e){
+  if(x0===null||!e.isPrimary)return;dx=e.clientX-x0;
+  if(!moved){var dy=Math.abs(e.clientY-y0);if(Math.abs(dx)<8&&dy<8)return;if(dy>Math.abs(dx)){x0=null;return} // scrolling the page
+    moved=true;row.setPointerCapture(e.pointerId);cards[cur].classList.add("drag")}
+  var m=dx>0?dx*.25:dx;cards[cur].style.transform="translateX("+m+"px) rotate("+m/30+"deg)";
+});
+function end(e){if(x0===null||!e.isPrimary)return;x0=null;cards[cur].classList.remove("drag");if(moved)go(e.type==="pointercancel"||Math.abs(dx)<50?0:dx<0?1:-1)}
+row.addEventListener("pointerup",end);row.addEventListener("pointercancel",end);
+// Claim the swipe, or the browser can treat a fast flick as its own scroll and ignore the next tap.
+row.addEventListener("touchmove",function(e){if(moved&&e.cancelable)e.preventDefault()},{passive:false});
+// A swipe is not a tap: don't open the piece when it ends.
+row.addEventListener("click",function(e){if(moved){e.preventDefault();e.stopPropagation();moved=false}},true);
+row.addEventListener("dragstart",function(e){if(phone.matches)e.preventDefault()});
+document.getElementById("cardPrev").onclick=function(){go(-1)};document.getElementById("cardNext").onclick=function(){go(1)};
+phone.addEventListener("change",mode);mode();
+})()`;
 
 export const money = (c: number | null) => (c == null ? "" : `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: 0 })}`);
 

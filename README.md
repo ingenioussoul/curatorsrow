@@ -12,7 +12,7 @@ Invite-only home furnishings. Curators keep **collections** of pieces (called `c
 ## Flow
 - `POST /api/invites` (admin only, `ADMIN_EMAILS`) creates a curator and emails a magic link. Sessions last ~180 days.
 - `POST /api/channels`, `POST /api/channels/:id/pieces` (curator session).
-- `GET /c/:slug` public channel page. `POST /follow` then `/follow/confirm?token=` for email follow.
+- `GET /c/:slug` public channel page. On phones (700px and under) the pieces are a stacked deck of rounded 5:7 cards: swipe left and the top card goes to the bottom, swipe right and the last one comes back; wider screens keep the wall. `POST /follow` then `/follow/confirm?token=` for email follow.
 - On boot the app applies migrations and creates a user row for each `ADMIN_EMAILS` address, so there are no manual database steps. After changing `src/db/schema.ts`, run `npm run db:generate` and commit the new file in `drizzle/`.
 - Without `RESEND_API_KEY`, emails print to the server log.
 
