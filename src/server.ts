@@ -568,7 +568,6 @@ app.get("/me", async (req, res) => {
           editBox.replaceChildren(framer(source, async (url) => { await api('PATCH', '/api/pieces/' + p.id, { imageUrl: url, imageSource: source }); reload(); }, closeEdit));
         }) : null,
         ME.storageReady ? act('Photos' + (p.photos && p.photos.length ? ' (' + (p.photos.length + 1) + ')' : ''), () => editBox.replaceChildren(photosPanel(p, reload, closeEdit))) : null,
-        h('a', { href: '/p/' + p.id + '/sheet', target: '_blank', onclick: () => shut() }, 'Tear sheet'),
         act(p.status === 'sold' ? 'Mark available' : 'Mark sold', () => attempt('PATCH', { status: p.status === 'sold' ? 'available' : 'sold' })),
         act('Delete', () => { if (confirm('Delete "' + p.title + '"?')) attempt('DELETE'); }));
       const shut = () => { tools.hidden = true; toggle.setAttribute('aria-expanded', 'false'); if (shutTools === shut) shutTools = null; };
