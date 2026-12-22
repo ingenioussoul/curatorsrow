@@ -13,7 +13,7 @@ import { setupDatabase } from "./setup.js";
 import { runDigest, startDigestScheduler } from "./digest.js";
 import { SAMPLE_DOMAIN, addSample, fillSamplePhotos, removeSample, sampleStatus } from "./sample.js";
 import { IMG_FILE, IMG_PATH, deletePhoto, getPhoto, reframePhoto, refitCutout, saveCutout, savePhoto, storageCheck, storageConfig, storageReady, thumbOf } from "./storage.js";
-import { CLIENT_JS, ICON, esc, heartBtn, markFollowing, money, page, tile, cardWall, wall } from "./views.js";
+import { CLIENT_JS, ICON, esc, heartBtn, markFollowing, money, page, tile, cardWall, stackWall, wall } from "./views.js";
 import { button, emailShell, p as para } from "./emailTemplate.js";
 import { peopleRouter } from "./people.js";
 import { finePrintPage } from "./policies.js";
@@ -1454,10 +1454,11 @@ app.get("/", async (req, res) => {
     const ps = await db.select().from(pieces).where(eq(pieces.channelId, c.id)).orderBy(desc(pieces.createdAt));
     if (!ps.length) continue;
     const cover = ps.find((p) => p.status === "available") ?? ps[0];
-    cards.push(tile(`/c/${c.slug}`, thumbOf(cover.imageUrl), c.title, `by ${c.curator} · ${ps.length} ${c.kind === "homes" ? "home" : "piece"}${ps.length === 1 ? "" : "s"}`, "", ""));
+    cards.push(tile(`/c/${c.slug}`, thumbOf(cover.imageUrl), c.title, `by ${c.curator} · ${ps.length} ${c.kind === "homes" ? "home" : "piece"}${ps.length === 1 ? "" : "s"}`,
+      ps.length > 2 ? "p3" : ps.length === 2 ? "p2" : "", "", "", thumbOf(cover.imageUrl) !== cover.imageUrl ? cover.imageUrl : ""));
   }
   res.send(page("Curators Row", `<header class="intro bare"><h1 class="sr">Collections</h1><p>Considered homes, furnishings and lighting.</p></header>
-    ${cards.length ? wall(cards.join("")) : `<div class="intro bare" style="padding-top:28px"><p style="color:var(--muted)">New collections are on the way.</p></div>`}`));
+    ${cards.length ? stackWall(cards.join(""), cards.length) : `<div class="intro bare" style="padding-top:28px"><p style="color:var(--muted)">New collections are on the way.</p></div>`}`));
 });
 
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {

@@ -109,6 +109,7 @@ svg.out{width:.85em;height:.85em;fill:none;stroke:currentColor;stroke-width:2;ve
 .cards .tile{flex:none;box-sizing:border-box;width:var(--cw);height:calc(var(--cw)*1.4);padding:0 0 18px;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:#faf8f3;scroll-snap-align:start;scroll-snap-stop:always}.cards .tile:last-child{scroll-snap-align:end}.cards.one .tile{scroll-snap-align:center}.cards .tile-img{flex:1;aspect-ratio:auto;margin:0 0 12px}.cards .tile b,.cards .tile>span{padding-left:18px;padding-right:62px}.cards .tile b{margin-top:0}.cards .tile .heart{right:8px;bottom:14px}.cards.deck .wall-in{display:block;position:relative;isolation:isolate;overflow:visible;padding:0;height:calc(var(--cw)*1.4 + 34px);touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.cards.deck .tile{position:absolute;top:6px;left:calc(50% - var(--cw)/2 - 10px);transition:transform .32s ease}.cards.deck .tile.drag{transition:none}
 .card-n{position:relative;text-align:center;font:14px var(--sans);color:var(--muted);margin:0 0 48px}.card-n button:not(:focus-visible){position:absolute;width:1px;height:1px;min-height:0;padding:0;overflow:hidden;clip-path:inset(50%)}.card-n button:focus-visible{margin:0 12px}}
 @media(prefers-reduced-motion:reduce){.cards.deck .tile{transition:none}}
+@media(max-width:700px){.wall.stacks{--cw:min(76vw,325px);margin-bottom:34px}.stacks .wall-in{gap:26px;padding-bottom:22px}.stacks .tile>span{padding-right:18px}.stacks .tile b{padding-right:18px}.stacks .p2{box-shadow:6px 6px 0 -1px #faf8f3,6px 6px 0 0 var(--line)}.stacks .p3{box-shadow:6px 6px 0 -1px #faf8f3,6px 6px 0 0 var(--line),12px 12px 0 -1px #faf8f3,12px 12px 0 0 var(--line)}}
 @media(max-width:600px){.wall.cards{--gut:18px}}
 .prow .ib.soft,.chead .ib.soft{width:34px;height:34px}.ib.soft[aria-expanded=true]{background:rgba(91,101,53,.22)}
 .chead>div:first-child{flex:1;min-width:0}.chead .ptools{margin-left:0}.ptools svg.out{margin-left:6px}
@@ -169,9 +170,15 @@ export const page = (title: string, body: string, cls = "", head = "") =>
 // phoneImg: a larger photo for phones, where a collection's cards nearly fill the screen.
 export const tile = (href: string, img: string, name: string, sub: string, cls = "", alt = name, saveId = "", phoneImg = "") => saveId
   ? `<div class="tile saveable ${cls}"><div class="tile-img">${phoneImg ? `<picture><source media="(max-width:700px)" srcset="${esc(phoneImg)}">` : ""}<img src="${esc(img)}" alt="${esc(alt)}" loading="lazy">${phoneImg ? "</picture>" : ""}</div><b><a class="tile-a" href="${esc(href)}">${esc(name)}</a></b><span>${esc(sub)}</span>${heartBtn(saveId, name)}</div>`
-  : `<a class="tile ${cls}" href="${esc(href)}"><div class="tile-img"><img src="${esc(img)}" alt="${esc(alt)}" loading="lazy"></div><b>${esc(name)}</b><span>${esc(sub)}</span></a>`;
+  : `<a class="tile ${cls}" href="${esc(href)}"><div class="tile-img">${phoneImg ? `<picture><source media="(max-width:700px)" srcset="${esc(phoneImg)}">` : ""}<img src="${esc(img)}" alt="${esc(alt)}" loading="lazy">${phoneImg ? "</picture>" : ""}</div><b>${esc(name)}</b><span>${esc(sub)}</span></a>`;
 export const wall = (tiles: string, empty = "Nothing here yet.") =>
   `<div class="wall"><div class="wall-in">${tiles || `<div class="tile none"><span>${esc(empty)}</span></div>`}</div></div>`;
+
+// The home page's collections. On phones each is a stack of cards (tile class
+// p2 or p3 shows one or two more card edges behind it) and the stacks sit side
+// by side in a row you swipe; wider screens get the wall.
+export const stackWall = (tiles: string, count: number) =>
+  `<div class="wall cards stacks${count === 1 ? " one" : ""}"><div class="wall-in">${tiles}</div></div>`;
 
 // A collection's pieces. On phones they are a deck of cards: swipe left and the
 // top card goes to the bottom, swipe right and the last one comes back. Without
