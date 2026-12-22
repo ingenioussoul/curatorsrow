@@ -21,6 +21,7 @@ export const auth = betterAuth({
   baseURL: BASE_URL,
   secret: process.env.BETTER_AUTH_SECRET,
   database: drizzleAdapter(db, { provider: "pg", schema }),
+  user: { additionalFields: { partner: { type: "boolean", input: false, defaultValue: false } } },
   session: {
     expiresIn: 60 * 60 * 24 * 180,
     updateAge: 60 * 60 * 24 * 7,
@@ -33,19 +34,21 @@ export const auth = betterAuth({
         // Send people to our own page first; see /signin/open.
         const v = new URL(verifyUrl);
         // First sign-in (the invite): the link opens the welcome page, and the email asks them to save our address.
-        const [who] = await db.select({ verified: schema.user.emailVerified }).from(schema.user).where(eq(schema.user.email, email));
+        const [who] = await db.select({ verified: schema.user.emailVerified, partner: schema.user.partner }).from(schema.user).where(eq(schema.user.email, email));
         const firstTime = !who?.verified;
         const url = `${BASE_URL}/signin/open?token=${encodeURIComponent(v.searchParams.get("token") ?? "")}&next=${encodeURIComponent(v.searchParams.get("callbackURL") ?? "/me")}${firstTime ? "&welcome=1" : ""}`;
+        const newPartner = firstTime && !!who?.partner;
         const catcher = linkCatchers.get(email);
         if (catcher) return catcher(url);
         await sendMail(
           email,
-          "Your Curators Row link",
+          newPartner ? "Your profile on Curators Row" : "Your Curators Row link",
           emailShell({
-            preview: "Your sign-in link for Curators Row",
-            heading: "Your sign-in link",
-            body: p("Open Curators Row with the button below. It keeps you signed in on this device for months, so you won't need another link.") + button("Open Curators Row", url)
-              + (firstTime ? p("One small thing: add hello@curatorsrow.com to your contacts, so the email telling you a piece has sold reaches your inbox.") : "")
+            preview: newPartner ? "You're in our directory. Your profile is yours to keep up to date." : "Your sign-in link for Curators Row",
+            heading: newPartner ? "Your profile on Curators Row" : "Your sign-in link",
+            body: (newPartner ? p("We recommend you to the curators on Curators Row. Your profile is what they see when they look you up: your photo or logo, what to call you for, and how to reach you. You can now keep it up to date yourself.") : "")
+              + p("Open Curators Row with the button below. It keeps you signed in on this device for months, so you won't need another link.") + button("Open Curators Row", url)
+              + (firstTime && !newPartner ? p("One small thing: add hello@curatorsrow.com to your contacts, so the email telling you a piece has sold reaches your inbox.") : "")
               + p(`<span style="font-size:14px;color:#7b775f">Button not working? Paste this into your browser:<br>${esc(url)}</span>`),
             footer: "You're getting this because a Curators Row invite or sign-in was requested for this address. If that wasn't you, you can ignore this email.",
           }),

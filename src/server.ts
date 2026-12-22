@@ -7,7 +7,7 @@ import { z } from "zod";
 import QRCode from "qrcode";
 import { auth, linkCatchers } from "./auth.js";
 import { db } from "./db/index.js";
-import { channels, followers, inquiries, orders, payoutAccounts, pieces, session, settings, user, verification } from "./db/schema.js";
+import { channels, followers, inquiries, orders, payoutAccounts, people, pieces, session, settings, user, verification } from "./db/schema.js";
 import { mailDiagnostics, sendMail } from "./mail.js";
 import { setupDatabase } from "./setup.js";
 import { runDigest, startDigestScheduler } from "./digest.js";
@@ -34,12 +34,20 @@ app.use(express.urlencoded({ extended: false }));
 const getUser = async (req: Request) =>
   (await auth.api.getSession({ headers: fromNodeHeaders(req.headers) }))?.user ?? null;
 
+// Partners sign in too, but only to edit their own entry in People. Everything a curator can do goes through here.
+const getCurator = async (req: Request) => { const u = await getUser(req); return u && !u.partner ? u : null; };
+app.get(["/me", "/orders", "/people", "/admin", "/connect/start"], async (req, res, next) => {
+  if ((await getUser(req))?.partner) return void res.redirect("/partner");
+  next();
+});
+
 app.use(peopleRouter((req) => getUser(req), (email) => ADMINS.includes(email.toLowerCase())));
-app.use(paymentsRouter((req) => getUser(req), (email) => ADMINS.includes(email.toLowerCase())));
+app.use(paymentsRouter((req) => getCurator(req), (email) => ADMINS.includes(email.toLowerCase())));
 
 const needCurator = async (req: Request, res: Response, next: NextFunction) => {
   const u = await getUser(req);
   if (!u) return void res.status(401).json({ error: "Not signed in" });
+  if (u.partner) return void res.status(403).json({ error: "Curators only" });
   res.locals.user = u;
   next();
 };
@@ -93,6 +101,7 @@ app.post("/api/invites", needAdmin, async (req, res) => {
   const body = z.object({ email: z.email(), name: z.string().min(1), via: z.enum(["email", "text"]).optional(), note: z.string().trim().max(1000).optional() }).parse(req.body);
   const email = body.email.toLowerCase();
   await db.insert(user).values({ id: randomUUID(), name: body.name, email, emailVerified: false, inviteNote: body.note || null }).onConflictDoNothing();
+  await db.update(user).set({ partner: false }).where(eq(user.email, email)); // a partner invited to curate becomes a curator
   if (body.note) await db.update(user).set({ inviteNote: body.note }).where(eq(user.email, email));
   // "text": keep the link and hand it back, so the admin texts it from their own phone.
   let link: string | undefined;
@@ -317,7 +326,8 @@ app.get("/api/session", async (req, res) => {
       .where(and(eq(inquiries.status, "new"), sql`${pieces.status} <> 'sold'`));
     toAnswer = r.n;
   }
-  res.json({ in: !!u, admin, toShip, toAnswer });
+  const [mine] = u ? await db.select({ id: people.id }).from(people).where(eq(people.userId, u.id)) : [];
+  res.json({ in: !!u, partner: !!u?.partner, profile: !!mine, admin, toShip, toAnswer });
 });
 
 app.get("/api/me", needCurator, async (_req, res) => {
@@ -1101,12 +1111,15 @@ app.get("/signin/open", async (req, res) => {
   // First sign-in from an invite gets the welcome; everyone after that, the short page.
   if (req.query.welcome === "1") {
     // Find who the invite is for, to greet them and show the note written for them. The token is not used up here.
-    let who: { name: string; note: string | null } | undefined;
+    let who: { name: string; note: string | null; partner: boolean } | undefined;
     try {
       const [v] = await db.select({ value: verification.value }).from(verification).where(eq(verification.identifier, `magic-link:${token}`));
       const email = v ? (JSON.parse(v.value) as { email?: string }).email : undefined;
-      if (email) [who] = await db.select({ name: user.name, note: user.inviteNote }).from(user).where(eq(user.email, email.toLowerCase()));
+      if (email) [who] = await db.select({ name: user.name, note: user.inviteNote, partner: user.partner }).from(user).where(eq(user.email, email.toLowerCase()));
     } catch { /* fall back to the general welcome */ }
+    if (who?.partner) return void res.set("X-Robots-Tag", "noindex").send(page("Welcome — Curators Row", `
+      <header><div><h1>Welcome, ${esc(who.name)}</h1><p>This is where you keep your Curators Row profile up to date.</p></div></header>
+      <div class="msg">${form("Open your profile")}</div>`));
     return void res.set("X-Robots-Tag", "noindex").send(page("Welcome — Curators Row", welcomePage(form("Accept and step in"), who && { first: who.name.split(" ")[0], note: who.note, from: HOST }, await welcomeCopy())));
   }
   res.set("X-Robots-Tag", "noindex").send(page("Sign in — Curators Row", `
@@ -1161,11 +1174,11 @@ app.get("/admin", async (req, res) => {
     id: user.id, name: user.name, email: user.email, createdAt: user.createdAt, note: user.inviteNote,
     lastSeen: sql<Date | null>`max(${session.createdAt})`,
     channels: sql<number>`(select count(*)::int from ${channels} where ${channels.curatorId} = ${user.id})`,
-  }).from(user).leftJoin(session, eq(session.userId, user.id)).where(sql`${user.email} not like ${"%@" + SAMPLE_DOMAIN}`).groupBy(user.id).orderBy(desc(user.createdAt));
+  }).from(user).leftJoin(session, eq(session.userId, user.id)).where(sql`${user.email} not like ${"%@" + SAMPLE_DOMAIN} and not ${user.partner}`).groupBy(user.id).orderBy(desc(user.createdAt));
 
   const real = sql`${user.email} not like ${"%@" + SAMPLE_DOMAIN}`;
   const [tot] = await db.select({
-    curators: sql<number>`(select count(*)::int from ${user} where ${real})`,
+    curators: sql<number>`(select count(*)::int from ${user} where ${real} and not ${user.partner})`,
     channels: sql<number>`(select count(*)::int from ${channels} c join ${user} u on u.id = c.curator_id where u.email not like ${"%@" + SAMPLE_DOMAIN})`,
     pieces: sql<number>`(select count(*)::int from ${pieces} p join ${channels} c on c.id = p.channel_id join ${user} u on u.id = c.curator_id where u.email not like ${"%@" + SAMPLE_DOMAIN})`,
     followers: sql<number>`(select count(*)::int from ${followers} f join ${channels} c on c.id = f.channel_id join ${user} u on u.id = c.curator_id where f.confirmed_at is not null and u.email not like ${"%@" + SAMPLE_DOMAIN})`,
