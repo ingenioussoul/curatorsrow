@@ -554,7 +554,7 @@ async function onPaid(s: Record<string, any>) {
         + `<p style="margin:0 0 6px;font-size:14px;letter-spacing:.12em;text-transform:uppercase;color:#7b775f">Ship to</p>`
         + `<p style="margin:0 0 18px;font-size:16px;line-height:1.5;color:#2b2a1e">${esc(shipTo ?? "(no address given)").replace(/\n/g, "<br>")}</p>`
         + para(`Buyer: ${esc(buyer ?? "")}. Reply to this email to reach them.`)
-        + para(`Need a shipper? For local pieces, <a href="https://lugg.com" style="color:inherit">Lugg</a> picks up and delivers across Dallas–Fort Worth. For larger or fragile pieces, we work with The Art of Moving for furniture and JV Chandelier Services for chandeliers and lighting. Email <a href="mailto:${esc(SUPPORT)}" style="color:inherit">${esc(SUPPORT)}</a> and we'll connect you.`)
+        + para(`Need a shipper? For larger or fragile pieces, we work with The Art of Moving for furniture and JV Chandelier Services for chandeliers and lighting. For those, or for help with a smaller piece, email <a href="mailto:${esc(SUPPORT)}" style="color:inherit">${esc(SUPPORT)}</a>.`)
         + para("Once it's on its way, mark it shipped on your Orders page. The buyer gets an email with the tracking number.")
         + button("Open Orders", `${BASE_URL}/orders`),
       footer: "This sale was processed through Curators Row and Stripe. Your payout details are in your Stripe dashboard.",

@@ -22,7 +22,7 @@ const Body = z.object({
   name: z.string().trim().min(1, "Add a name").max(120),
   kind: z.string().trim().min(1, "Add what they do").max(60),
   note: optional(300),
-  // "lugg.com" is fine; only web addresses are allowed, since this becomes a link.
+  // "example.com" is fine; only web addresses are allowed, since this becomes a link.
   website: optional(300).transform((v) => (v && !/^[a-z][a-z0-9+.-]*:/i.test(v) ? `https://${v}` : v))
     .refine((v) => !v || (/^https?:\/\//i.test(v) && URL.canParse(v)), "That website doesn't look right"),
   email: optional(200).refine((v) => !v || z.email().safeParse(v).success, "That email doesn't look right"),
