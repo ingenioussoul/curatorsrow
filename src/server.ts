@@ -494,48 +494,55 @@ app.get("/me", async (req, res) => {
     }
     const ownPhoto = (u) => String(u || '').startsWith('/img/');
 
-    // Extra photos after the cover (up to 5): add with the same background choice as the cover, reorder, remove.
+    // Extra photos after the cover (up to 5): pick several at once, each saves as soon as it's ready. Reorder and remove too.
     function photosPanel(p, reload, close) {
-      let list = (p.photos || []).slice();
-      const box = h('div', { class: 'photos-panel' }), msg = h('small', {});
+      const MAX = 5;
+      let list = (p.photos || []).slice(), busy = false;
+      const box = h('div', { class: 'photos-panel' }), msg = h('small', { role: 'status' });
+      const store = async (next) => { await api('PATCH', '/api/pieces/' + p.id, { photos: next }); list = next; p.photos = next; draw(); };
       const save = async (next) => {
         msg.textContent = 'Saving…';
-        try { await api('PATCH', '/api/pieces/' + p.id, { photos: next }); list = next; p.photos = next; msg.textContent = 'Saved.'; draw(); }
-        catch (err) { msg.textContent = err.message; }
+        try { await store(next); msg.textContent = 'Saved.'; } catch (err) { msg.textContent = err.message; }
       };
       const move = (i, d) => { const n = list.slice(); const [x] = n.splice(i, 1); n.splice(i + d, 0, x); save(n); };
-      const adder = () => {
-        const keep = h('input', { type: 'checkbox' });
-        const keepRow = h('label', { class: 'keep', hidden: '' }, keep, ' Keep the original background');
-        const prev = h('img', { class: 'preview', alt: '', hidden: '' }), status = h('small', { class: 'tip' });
-        let urls = null;
-        const show = () => { prev.src = keep.checked || !urls.cutoutUrl ? urls.originalUrl : urls.cutoutUrl; };
-        keep.onchange = show;
-        const add = h('button', { type: 'button', hidden: '', onclick: () => save(list.concat(keep.checked || !urls.cutoutUrl ? urls.originalUrl : urls.cutoutUrl)) }, 'Add photo');
-        const file = h('input', { type: 'file', accept: 'image/*', onchange: async () => {
-          const photo = file.files[0]; if (!photo) return;
-          urls = null; add.hidden = true; keepRow.hidden = true; keep.checked = false;
-          prev.src = URL.createObjectURL(photo); prev.hidden = false; status.textContent = 'Removing the background…';
+      const keep = h('input', { type: 'checkbox' });
+      const keepRow = h('label', { class: 'keep' }, keep, ' Keep the original backgrounds');
+      const addAll = async (files) => {
+        const room = MAX - list.length, batch = files.slice(0, room), whole = keep.checked;
+        let added = 0, kept = 0; const failed = [];
+        busy = true; draw();
+        for (const [i, photo] of batch.entries()) {
+          msg.textContent = 'Adding photo ' + (i + 1) + ' of ' + batch.length + '…';
           try {
             const up = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': photo.type || 'application/octet-stream' }, body: photo });
             const uj = await up.json().catch(() => ({})); if (!up.ok) throw new Error(uj.error || 'Upload failed');
-            urls = uj; show(); keepRow.hidden = !uj.cutoutUrl; add.hidden = false;
-            status.textContent = uj.cutoutUrl ? 'Background removed.' : 'This background couldn’t be removed cleanly, so the original photo is used.';
-          } catch (err) { status.textContent = err.message; }
-        } });
-        return h('div', { class: 'stack' }, file, status, prev, keepRow, add);
+            if (!whole && !uj.cutoutUrl) kept++;
+            await store(list.concat(whole || !uj.cutoutUrl ? uj.originalUrl : uj.cutoutUrl)); added++;
+          } catch (err) { failed.push(err.message); }
+        }
+        busy = false; draw();
+        msg.textContent = [
+          added ? added + (added === 1 ? ' photo added.' : ' photos added.') : '',
+          kept ? (kept === 1 ? 'One background' : kept + ' backgrounds') + ' couldn’t be removed cleanly, so the original is used.' : '',
+          failed.length ? failed.length + (failed.length === 1 ? ' photo' : ' photos') + ' couldn’t be added: ' + failed[0] : '',
+          files.length > room ? 'A piece holds a cover and ' + MAX + ' more, so the rest were left out.' : '',
+        ].filter(Boolean).join(' ');
+      };
+      const adder = () => {
+        const file = h('input', { type: 'file', accept: 'image/*', multiple: '', 'aria-label': 'Choose photos', onchange: () => { if (file.files.length) addAll([...file.files]); } });
+        return h('div', { class: 'stack' }, keepRow, file);
       };
       const draw = () => {
         box.replaceChildren(
-          h('p', { class: 'tip' }, list.length ? 'The cover comes first; these follow in this order.' : 'Add up to 5 more photos: details, the back, a maker’s mark.'),
+          h('p', { class: 'tip' }, list.length ? 'The cover comes first; these follow in this order.' : 'Add up to 5 more photos: details, the back, a maker’s mark. You can choose several at once.'),
           h('div', { class: 'ph-list' }, ...list.map((u, i) => h('div', { class: 'ph' },
             h('img', { src: thumb(u), alt: '' }),
-            h('div', { class: 'ph-acts' },
+            busy ? null : h('div', { class: 'ph-acts' },
               i ? h('a', { href: '#', 'aria-label': 'Move earlier', onclick: (e) => { e.preventDefault(); move(i, -1); } }, '←') : '',
               i < list.length - 1 ? h('a', { href: '#', 'aria-label': 'Move later', onclick: (e) => { e.preventDefault(); move(i, 1); } }, '→') : '',
               h('a', { href: '#', onclick: (e) => { e.preventDefault(); if (confirm('Remove this photo?')) save(list.filter((_, j) => j !== i)); } }, 'Remove'))))),
-          list.length < 5 ? adder() : '',
-          h('div', { class: 'pe-act' }, h('a', { href: '#', onclick: (e) => { e.preventDefault(); close(); reload(); } }, 'Done')), msg);
+          list.length < MAX && !busy ? adder() : '', msg,
+          busy ? '' : h('div', { class: 'pe-act' }, h('a', { href: '#', onclick: (e) => { e.preventDefault(); close(); reload(); } }, 'Done')));
       };
       draw(); return box;
     }
@@ -583,7 +590,7 @@ app.get("/me", async (req, res) => {
           const source = p.imageSource || p.imageUrl;
           editBox.replaceChildren(framer(source, async (url) => { await api('PATCH', '/api/pieces/' + p.id, { imageUrl: url, imageSource: source }); reload(); }, closeEdit));
         }],
-        ME.storageReady && ['Photos' + (p.photos && p.photos.length ? ' (' + (p.photos.length + 1) + ')' : ''), () => editBox.replaceChildren(photosPanel(p, reload, closeEdit))],
+        ME.storageReady && [p.photos && p.photos.length ? 'Add or edit photos' : 'Add photos', () => editBox.replaceChildren(photosPanel(p, reload, closeEdit))],
         [p.status === 'sold' ? 'Mark available' : 'Mark sold', () => attempt('PATCH', { status: p.status === 'sold' ? 'available' : 'sold' })],
         ['Delete', () => { if (confirm('Delete "' + p.title + '"?')) attempt('DELETE'); }],
       ], closeEdit);
