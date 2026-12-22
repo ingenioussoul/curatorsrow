@@ -19,6 +19,9 @@ Invite-only home furnishings. Curators keep **channels** (Are.na-style collectio
 ## Photos
 Curators pick up to 6 photos per piece (the first is the cover); the app orients each one, strips location/camera data, stores a 1600px and a 600px JPEG in the Railway bucket, and serves them from `/img/…` on your own domain. Connect the bucket to the service with Railway variable references. Accepted names: endpoint `S3_ENDPOINT` / `AWS_ENDPOINT_URL_S3` / `AWS_ENDPOINT_URL`; bucket `S3_BUCKET` / `AWS_S3_BUCKET_NAME` / `BUCKET`; keys `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY`. `/healthz` shows which were found. The background is removed only when the curator ticks "Remove the background" on a photo. Without the bucket variables the add-piece form falls back to pasting a link.
 
+## People
+`/people` (signed-in curators only, in the menu) lists who we work with and recommend, grouped by what they do, with a search box. Admins add, edit and remove people on the page itself. Anyone without a website, email or phone shows "Ask us for an introduction", which emails hello@. The shipping tip in Add a piece links to the Shipping group.
+
 ## Sample data
 `/admin` shows a Remove samples button while there are samples. An admin can add them with `POST /api/admin/sample`: 2 sample curators, 3 channels, 24 pieces using public-domain images from The Met's Open Access collection. Sample curators use `@sample.invalid` addresses (undeliverable), are hidden from the invite list, and are never emailed. Removing them deletes only sample content. The home page (`/`) lists all channels.
 
