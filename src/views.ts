@@ -84,7 +84,7 @@ header.bare{border-bottom:0}.wall-head{font:700 14px var(--sans);letter-spacing:
 @media(pointer:coarse){input,button,select{min-height:40px}input,textarea,select{font-size:16px}button{font-size:14px}button.dots{width:40px;height:40px;min-height:0}button.dots{width:auto;padding:0 4px 0 10px}.menu-panel a{padding:11px 14px}summary{min-height:44px;display:flex;align-items:center}}
 #menuMore{display:contents}
 @media(max-width:600px){.shell{padding:0 18px}.top{padding-top:16px;top:-8px}header{padding:20px 0 16px}header h1.line{font-size:20px}h1{font-size:20px}
-.follow-wrap,form.follow{width:100%}form.follow input{width:auto}.prow .acts{flex-basis:100%;justify-content:flex-start;margin-left:78px}
+.follow-wrap,form.follow{width:100%}form.follow input{width:auto}.prow .acts{flex-basis:100%;justify-content:flex-start;margin-left:78px}.prow{position:relative}.prow>div:nth-child(2){padding-right:52px}.prow .ib.soft{position:absolute;top:24px;right:0}
 header nav{flex-basis:100%}header nav a:first-child{margin-left:0}}
 /* Icons: thin olive line, no background. Hearts save on this device, share opens the phone's share sheet, the bell opens the follow panel. */
 .ib{width:40px;height:40px;padding:0;display:inline-grid;place-items:center;background:transparent;border-radius:0;color:var(--olive-d);flex:none}
