@@ -103,7 +103,8 @@ svg.out{width:.85em;height:.85em;fill:none;stroke:currentColor;stroke-width:2;ve
 .saved-link svg{width:20px;height:20px;fill:var(--olive);stroke:var(--olive);stroke-width:1.5;stroke-linejoin:round}.top-r{display:flex;align-items:center;gap:4px}
 .tile{position:relative}.tile-a{text-decoration:none;color:inherit}.tile-a::after{content:"";position:absolute;inset:0}.tile .heart{position:absolute;right:16px;bottom:20px;z-index:1}.tile.saveable b,.tile.saveable span{padding-right:36px}
 .buy-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.icons-only{margin:28px 0 6px}.icons-only .ib:first-child{margin-left:-10px}.buy-row .sheet{margin-left:auto;font-size:14px;color:var(--muted)}.ask form.stack{max-width:none}
-@media(pointer:coarse){.bw .lbl{display:none}.ib{width:44px;height:44px}}
+.prow .ib.soft{width:34px;height:34px}
+@media(pointer:coarse){.bw .lbl{display:none}.ib{width:44px;height:44px}.prow .ib.soft{width:40px;height:40px}}
 @media(max-width:600px){.ch-acts{align-items:flex-start}.ch-acts .note{right:auto;left:calc(100% + 8px)}.pop{left:0;right:auto}}`;
 
 // Line icons (24px grid, drawn by CSS stroke so they follow currentColor).
