@@ -37,7 +37,7 @@ details.tools{border-top:1px solid var(--line);padding:18px 0 30px}details.tools
 .chan{border-top:1px solid var(--line);padding:6px 0 12px}
 .chead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:20px 0;flex-wrap:wrap}.chead form{width:100%}.chead h1{font-size:20px}
 .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:flex-end}.acts a{margin-right:6px;font-size:14px}
-.add-slot{padding:4px 0 20px}.add-slot:empty{display:none}summary{cursor:pointer;padding:6px 0;color:var(--olive-d)}
+.add-slot{padding:4px 0 20px}.add-slot:empty{display:none}button.add-first,button.add-first:hover{background:none;border:0;padding:0;min-height:44px;font-size:14px;color:var(--olive-d);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px}summary{cursor:pointer;padding:6px 0;color:var(--olive-d)}
 .prow{display:flex;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--line);flex-wrap:wrap}
 .prose{max-width:68ch;padding:8px 0 56px}.prose h2{font-size:20px;font-weight:400;margin:34px 0 8px}.prose p,.prose li{color:var(--ink);max-width:none;margin:0 0 12px;line-height:1.65}.prose ul{margin:0 0 12px;padding-left:22px}.prose li{margin-bottom:8px}.prose b{font-weight:bold}.fp{scroll-margin-top:20px;border-top:1px solid var(--line);margin-top:40px;padding-top:6px}.fp:first-child{border-top:0;margin-top:0}.fp>h2{margin-top:28px}.fp-intro{color:var(--muted)!important;font-style:italic}.prose h3{font-size:16px;font-weight:400;margin:26px 0 8px}.fp-nav{display:flex;gap:20px;padding:4px 0 8px;font-size:14px}.fp-nav a{margin:0}
 .fine{font-size:14px;color:var(--muted)!important}.buy .fine{margin:8px 0 0}
@@ -46,7 +46,7 @@ details.tools{border-top:1px solid var(--line);padding:18px 0 30px}details.tools
 .sec{font-size:14px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:30px 0 8px}.order{display:flex;gap:16px;align-items:flex-start;padding:20px 0;border-top:1px solid var(--line);flex-wrap:wrap}.order img{width:84px;height:84px;object-fit:contain;padding:6px;background:var(--mat);border-radius:0;flex:none}.order .main{flex:1;min-width:240px}.order b{display:block;font-weight:400;font-size:16px}.order .addr{white-space:pre-line;margin:8px 0;font-size:14px;line-height:1.5}.order .act{display:flex;flex-direction:column;gap:8px;align-items:flex-start;min-width:200px}.order .act input{width:100%}
 .edit-slot{flex-basis:100%;margin-left:78px}.edit-slot:empty{display:none}.inline-edit{display:flex;gap:8px;flex-wrap:wrap}.inline-edit input{width:150px;flex:none}
 .prow img{width:64px;height:64px;object-fit:contain;padding:4px;background:var(--mat);flex:none}.prow>div:nth-child(2){flex:1;min-width:0}.prow b{font-weight:400;font-size:16px}
-.empty{padding:8px 0 20px}.preview{max-width:160px;max-height:160px;object-fit:contain;background:var(--mat)}label.keep{display:flex;gap:8px;align-items:center;font-size:14px}label.keep[hidden]{display:none}label.keep input{width:auto;height:auto}
+.preview{max-width:160px;max-height:160px;object-fit:contain;background:var(--mat)}label.keep{display:flex;gap:8px;align-items:center;font-size:14px}label.keep[hidden]{display:none}label.keep input{width:auto;height:auto}
 
 /* Public gallery: full-bleed hairline wall of tiles, and the piece page split in two. Bold sans for names, Georgia for prose. */
 body{overflow-x:clip}

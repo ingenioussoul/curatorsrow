@@ -683,10 +683,12 @@ app.get("/me", async (req, res) => {
 
     function chanHead(ch) {
       const box = h('div', { class: 'chead' });
-      // The add form opens under the header, from the collection's options.
+      // The add form opens under the header, from the collection's options. An empty collection shows a link to it there.
       const slot = h('div', { class: 'add-slot' });
-      const closeAdd = () => slot.replaceChildren();
-      const add = () => { if (!slot.firstChild) slot.replaceChildren(addPieceForm(ch, render, closeAdd)); slot.querySelector('input').focus(); };
+      const first = ch.pieces.length ? null : h('button', { type: 'button', class: 'add-first', onclick: () => add() }, ch.kind === 'homes' ? 'Add the first home' : 'Add the first piece');
+      const closeAdd = () => slot.replaceChildren(...(first ? [first] : []));
+      closeAdd();
+      const add = () => { if (!slot.querySelector('form')) slot.replaceChildren(addPieceForm(ch, render, closeAdd)); slot.querySelector('input').focus(); };
       const view = h('a', { href: '/c/' + ch.slug, target: '_blank' }); view.innerHTML = 'View ${ICON.out}';
       const show = () => {
         box.replaceChildren(
@@ -812,8 +814,7 @@ app.get("/me", async (req, res) => {
       for (const ch of me.channels) {
         root.append(h('section', { class: 'chan' },
           ...chanHead(ch),
-          ...ch.pieces.map((p) => pieceRow(p, render, ch.kind === 'homes')),
-          ch.pieces.length ? null : h('small', { class: 'empty' }, 'Nothing in this collection yet.')));
+          ...ch.pieces.map((p) => pieceRow(p, render, ch.kind === 'homes'))));
       }
     }
 
