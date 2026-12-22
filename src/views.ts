@@ -174,7 +174,7 @@ export const tile = (href: string, img: string, name: string, sub: string, cls =
 export const wall = (tiles: string, empty = "Nothing here yet.") =>
   `<div class="wall"><div class="wall-in">${tiles || `<div class="tile none"><span>${esc(empty)}</span></div>`}</div></div>`;
 
-// The home page's collections. On phones each is a stack of cards (tile class
+// Collections on the home and curator pages. On phones each is a stack of cards (tile class
 // p2 or p3 shows one or two more card edges behind it) and the stacks sit side
 // by side in a row you swipe; wider screens get the wall.
 export const stackWall = (tiles: string, count: number) =>
