@@ -412,7 +412,7 @@ app.get("/me", async (req, res) => {
     <header><div><h1>Studio</h1></div></header>
     <div id="payoutsTop"></div>
     <div class="msg"><h1>About you</h1>
-      <div class="about me-about"><span id="avatarSlot"></span><label class="photo-pick" id="photoPick" hidden><input type="file" accept="image/*" id="photoInput" class="sr"><span>Change photo</span></label><a href="#" class="photo-pick" id="photoAdjust" hidden>Edit</a><a class="photo-pick" href="${esc(await curatorPath(u.id))}" target="_blank" rel="noopener">View page ↗</a></div>
+      <div class="about me-about"><span id="avatarSlot"></span><label class="photo-pick" id="photoPick" hidden><input type="file" accept="image/*" id="photoInput" class="sr"><span>Change photo</span></label><a href="#" class="photo-pick" id="photoAdjust" hidden>Edit</a><a class="photo-pick" href="${esc(await curatorPath(u.id))}" target="_blank" rel="noopener">View page ${ICON.out}</a></div>
       <div id="photoEdit" class="photo-edit" hidden></div>
       <form id="nameForm" class="stack"><input id="nameInput" required maxlength="80" placeholder="Your name">
         <textarea id="bioInput" maxlength="160" placeholder="A few lines about you: what you collect, where you're based, what draws you to a piece."></textarea><small id="bioCount"></small><button>Save</button></form><p id="nameOut"></p></div>
@@ -645,16 +645,23 @@ app.get("/me", async (req, res) => {
       return h('details', {}, h('summary', {}, home ? '+ Add a home' : '+ Add a piece'), f);
     }
 
+    // svg is one of our own ICON strings; the label is what screen readers and the hover tip say.
+    function iconBtn(svg, label, onclick) {
+      const b = h('button', { type: 'button', class: 'ib soft', 'aria-label': label, title: label, onclick });
+      b.innerHTML = svg; return b;
+    }
+
     function chanHead(ch) {
       const box = h('div', { class: 'chead' });
+      const view = h('a', { href: '/c/' + ch.slug, target: '_blank' }); view.innerHTML = 'View ${ICON.out}';
       const show = () => {
         box.replaceChildren(
           h('div', {}, h('h1', { class: 'line' }, h('span', {}, ch.title), ' ', h('span', { class: 'soft' }, 'by ' + ME.name), ch.description ? h('span', { class: 'soft' }, ' / ' + ch.description) : null),
             ch.kind === 'homes' ? h('small', {}, ME.homesOn ? 'Homes · public, inquire only' : 'Homes · hidden until you turn on homes in Admin') : null),
           h('div', { class: 'acts' },
-            h('a', { href: '/c/' + ch.slug, target: '_blank' }, 'View ↗'),
-            h('button', { class: 'ghost', onclick: edit }, 'Edit'),
-            h('button', { class: 'ghost', onclick: remove }, 'Delete')));
+            view,
+            iconBtn('${ICON.pencil}', 'Edit ' + ch.title, edit),
+            iconBtn('${ICON.trash}', 'Delete ' + ch.title, remove)));
       };
       const edit = () => {
         const out = h('p', {});
@@ -1208,7 +1215,7 @@ app.get("/admin", async (req, res) => {
     <div class="msg wel-edit" id="welBox" style="border-top:1px solid var(--line)" hidden>
       <form id="welForm" class="stack">${(Object.keys(WELCOME_DEFAULT) as (keyof WelcomeCopy)[]).map((k) => `<label><small>${({ title: "Title", intro: "Opening", why: "Why you (when there's no personal note)", standard: "The standard (above the five questions)", how: "How it works" } as const)[k]}</small>${k === "title" ? `<input name="title" value="${esc(wc.title)}">` : `<textarea name="${k}" rows="${k === "how" ? 7 : 4}">${esc(wc[k])}</textarea>`}</label>`).join("")}
       <small>Leave a blank line between paragraphs. Empty a box to go back to the original words.</small>
-      <div class="pair"><button>Save</button><a class="photo-pick" href="/welcome" target="_blank" rel="noopener">Preview ↗</a></div><small id="welOut"></small></form></div>
+      <div class="pair"><button>Save</button><a class="photo-pick" href="/welcome" target="_blank" rel="noopener">Preview ${ICON.out}</a></div><small id="welOut"></small></form></div>
     <div class="curs" id="curs">${list || `<div class="cur"><small>No curators yet.</small></div>`}</div>
     <script>
     const out = document.getElementById('out');

@@ -89,6 +89,7 @@ header nav{flex-basis:100%}header nav a:first-child{margin-left:0}}
 /* Icons: thin olive line, no background. Hearts save on this device, share opens the phone's share sheet, the bell opens the follow panel. */
 .ib{width:40px;height:40px;padding:0;display:inline-grid;place-items:center;background:transparent;border-radius:0;color:var(--olive-d);flex:none}
 .ib:hover{background:var(--mat)}.ib svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+svg.out{width:.85em;height:.85em;fill:none;stroke:currentColor;stroke-width:2;vertical-align:-.05em}
 .ib.on svg,.ib[aria-pressed=true] svg{fill:var(--olive);stroke:var(--olive)}
 .ib.soft{width:42px;height:42px;background:rgba(91,101,53,.13)}.ib.soft:hover{background:rgba(91,101,53,.22)}
 .bw{position:relative;display:inline-flex}.bw .lbl{position:absolute;bottom:46px;left:50%;transform:translateX(-50%);white-space:nowrap;background:var(--olive-d);color:#f7f5ea;font-size:14px;line-height:1;padding:7px 10px;border-radius:0;opacity:0;pointer-events:none;transition:opacity .15s}
@@ -115,6 +116,10 @@ export const ICON = {
   sliders: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>`,
   people: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4"/><path d="M18 14.8c2 .7 3.2 2.4 3.5 5.2"/></svg>`,
   user: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 21c.8-4 3.8-6.5 7.5-6.5s6.7 2.5 7.5 6.5"/></svg>`,
+  // Drawn, not the "↗" character: iPhones show that one as a blue emoji.
+  out: `<svg class="out" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M8.5 6H18v9.5"/></svg>`,
+  pencil: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 0l1 1a2.1 2.1 0 0 1 0 3L8 20l-5 1 1-5L16.5 3.5Z"/><path d="m14 6 4 4"/></svg>`,
+  trash: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M9 6.5V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2.5"/><path d="m6 6.5 1 13.1A1.5 1.5 0 0 0 8.5 21h7a1.5 1.5 0 0 0 1.5-1.4l1-13.1"/><path d="M10 11v5.5M14 11v5.5"/></svg>`,
   bell: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>`,
 };
 // Heart button for one piece. Saves live in this browser only (shoppers have no accounts).
