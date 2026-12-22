@@ -122,6 +122,18 @@ export const pieceRelations = relations(pieces, ({ one }) => ({
   channel: one(channels, { fields: [pieces.channelId], references: [channels.id] }),
 }));
 
+// People we work with or recommend (shippers, restorers, makers). Only admins add them; every curator can look them up.
+export const people = pgTable("people", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  kind: text("kind").notNull(), // the heading they sit under, e.g. "Shipping"
+  note: text("note"),
+  website: text("website"),
+  email: text("email"),
+  phone: text("phone"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
 // Site switches the admin flips (e.g. homes = "on").
 export const settings = pgTable("settings", {
   key: text("key").primaryKey(),
