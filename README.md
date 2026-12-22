@@ -22,6 +22,8 @@ Curators pick a photo; the app orients it, strips location/camera data, stores a
 ## People
 `/people` (signed-in curators only, in the menu) lists who we work with and recommend, in one list ordered by what they do, with a search box that finds a name or a service. Admins add, edit and remove people on the page itself, each with an optional photo or logo shown as a square on the left; without one, a block of the mat colour holds its place. The shipping tip in Add a piece links to the Shipping group.
 
+An admin can invite a partner from the edit form (by email, or by text from their own phone). Partners sign in like curators do but get only `/partner`, where they edit their own name, photo, note and contact details; changes show right away. What they do, and who is listed, stays with the admin. Partner accounts have `user.partner = true` and are refused everywhere a curator is expected; removing access or the person deletes the account. A curator can also be linked to an entry and keeps the Studio.
+
 ## Sample data
 `/admin` shows a Remove samples button while there are samples. An admin can add them with `POST /api/admin/sample`: 2 sample curators, 3 channels, 24 pieces using public-domain images from The Met's Open Access collection. Sample curators use `@sample.invalid` addresses (undeliverable), are hidden from the invite list, and are never emailed. Removing them deletes only sample content. The home page (`/`) lists all channels.
 
