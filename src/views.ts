@@ -35,9 +35,9 @@ form.stack{display:flex;flex-direction:column;gap:10px;max-width:440px}form.stac
 header.intro{padding:0 0 20px;margin-top:-6px}header.intro p{font-size:14px;font-style:italic;max-width:none;margin:0}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 details.tools{border-top:1px solid var(--line);padding:18px 0 30px}details.tools summary{cursor:pointer;color:var(--muted);font-size:14px}details.tools .acts{margin-top:14px}.msg{padding:30px 0}.sub{margin:-6px 0 12px;color:var(--muted);font-size:14px}.due{font-weight:500;color:#9c3f24}.sec-head{padding-bottom:0}.msg h1,.msg h2{font-size:16px;font-weight:400;margin:0 0 10px}
 .chan{border-top:1px solid var(--line);padding:6px 0 12px}
-.chead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:20px 0 8px;flex-wrap:wrap}.chead form{width:100%}.chead h1{font-size:20px}
+.chead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:20px 0;flex-wrap:wrap}.chead form{width:100%}.chead h1{font-size:20px}
 .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:flex-end}.acts a{margin-right:6px;font-size:14px}
-.chan details{padding:8px 0 16px}summary{cursor:pointer;padding:6px 0;color:var(--olive-d)}
+.add-slot{padding:4px 0 20px}.add-slot:empty{display:none}button.add-first,button.add-first:hover{background:none;border:0;padding:0;min-height:44px;font-size:14px;color:var(--olive-d);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px}summary{cursor:pointer;padding:6px 0;color:var(--olive-d)}
 .prow{display:flex;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--line);flex-wrap:wrap}
 .prose{max-width:68ch;padding:8px 0 56px}.prose h2{font-size:20px;font-weight:400;margin:34px 0 8px}.prose p,.prose li{color:var(--ink);max-width:none;margin:0 0 12px;line-height:1.65}.prose ul{margin:0 0 12px;padding-left:22px}.prose li{margin-bottom:8px}.prose b{font-weight:bold}.fp{scroll-margin-top:20px;border-top:1px solid var(--line);margin-top:40px;padding-top:6px}.fp:first-child{border-top:0;margin-top:0}.fp>h2{margin-top:28px}.fp-intro{color:var(--muted)!important;font-style:italic}.prose h3{font-size:16px;font-weight:400;margin:26px 0 8px}.fp-nav{display:flex;gap:20px;padding:4px 0 8px;font-size:14px}.fp-nav a{margin:0}
 .fine{font-size:14px;color:var(--muted)!important}.buy .fine{margin:8px 0 0}
@@ -46,7 +46,7 @@ details.tools{border-top:1px solid var(--line);padding:18px 0 30px}details.tools
 .sec{font-size:14px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:30px 0 8px}.order{display:flex;gap:16px;align-items:flex-start;padding:20px 0;border-top:1px solid var(--line);flex-wrap:wrap}.order img{width:84px;height:84px;object-fit:contain;padding:6px;background:var(--mat);border-radius:0;flex:none}.order .main{flex:1;min-width:240px}.order b{display:block;font-weight:400;font-size:16px}.order .addr{white-space:pre-line;margin:8px 0;font-size:14px;line-height:1.5}.order .act{display:flex;flex-direction:column;gap:8px;align-items:flex-start;min-width:200px}.order .act input{width:100%}
 .edit-slot{flex-basis:100%;margin-left:78px}.edit-slot:empty{display:none}.inline-edit{display:flex;gap:8px;flex-wrap:wrap}.inline-edit input{width:150px;flex:none}
 .prow img{width:64px;height:64px;object-fit:contain;padding:4px;background:var(--mat);flex:none}.prow>div:nth-child(2){flex:1;min-width:0}.prow b{font-weight:400;font-size:16px}
-.empty{padding:8px 0 20px}.preview{max-width:160px;max-height:160px;object-fit:contain;background:var(--mat)}label.keep{display:flex;gap:8px;align-items:center;font-size:14px}label.keep[hidden]{display:none}label.keep input{width:auto;height:auto}
+.preview{max-width:160px;max-height:160px;object-fit:contain;background:var(--mat)}label.keep{display:flex;gap:8px;align-items:center;font-size:14px}label.keep[hidden]{display:none}label.keep input{width:auto;height:auto}
 
 /* Public gallery: full-bleed hairline wall of tiles, and the piece page split in two. Bold sans for names, Georgia for prose. */
 body{overflow-x:clip}
@@ -92,7 +92,7 @@ header nav{flex-basis:100%}header nav a:first-child{margin-left:0}}
 .ib:hover{background:var(--mat)}.ib svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 svg.out{width:.85em;height:.85em;fill:none;stroke:currentColor;stroke-width:2;vertical-align:-.05em}
 .ib.on svg,.ib[aria-pressed=true] svg{fill:var(--olive);stroke:var(--olive)}
-.ib.soft{width:42px;height:42px;background:rgba(91,101,53,.13)}.ib.soft:hover{background:rgba(91,101,53,.22)}
+.ib.soft{width:42px;height:42px;background:rgba(91,101,53,.13)}@media(hover:hover){.ib.soft:hover{background:rgba(91,101,53,.22)}}@media(hover:none){.ib.soft:hover{background:rgba(91,101,53,.13)}}
 .bw{position:relative;display:inline-flex}.bw .lbl{position:absolute;bottom:46px;left:50%;transform:translateX(-50%);white-space:nowrap;background:var(--olive-d);color:#f7f5ea;font-size:14px;line-height:1;padding:7px 10px;border-radius:0;opacity:0;pointer-events:none;transition:opacity .15s}
 .bw:hover .lbl,.bw:has(:focus-visible) .lbl{opacity:1}.bw:has([aria-expanded=true]) .lbl{opacity:0}
 .ch-acts{position:relative;display:flex;flex-direction:column;align-items:flex-end;gap:4px}.ch-acts .row{display:flex;gap:4px}

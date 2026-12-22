@@ -590,7 +590,7 @@ app.get("/me", async (req, res) => {
       return h('div', { class: 'prow' }, h('img', { src: thumb(p.imageUrl), alt: '' }), info, toggle, list, editBox);
     }
 
-    function addPieceForm(ch, reload) {
+    function addPieceForm(ch, reload, close) {
       const home = ch.kind === 'homes';
       const out = h('p', {});
       const preview = h('img', { class: 'preview', alt: '', hidden: '' });
@@ -671,8 +671,8 @@ app.get("/me", async (req, res) => {
         h(home ? 'textarea' : 'input', { name: 'description', placeholder: home ? 'About the home (optional)' : 'Details (optional)' }),
         home ? null : h('input', { name: 'shipping', type: 'number', min: '0', step: '0.01', placeholder: 'Shipping in dollars (0 or blank = free)', inputmode: 'decimal' }),
         home ? null : h('small', { class: 'tip' }, 'Not sure what to charge? Ask one of ', h('a', { href: '/people#shipping', target: '_blank' }, 'our recommended shippers'), ' for a quote, or email hello@curatorsrow.com. The buyer pays you this amount; you pay the shipper.'),
-        h('button', {}, home ? 'Add home' : 'Add piece'), out);
-      return h('details', {}, h('summary', {}, home ? '+ Add a home' : '+ Add a piece'), f);
+        h('button', {}, home ? 'Add home' : 'Add piece'), h('button', { type: 'button', class: 'ghost', onclick: close }, 'Cancel'), out);
+      return f;
     }
 
     // svg is one of our own ICON strings; the label is what screen readers and the hover tip say.
@@ -683,12 +683,18 @@ app.get("/me", async (req, res) => {
 
     function chanHead(ch) {
       const box = h('div', { class: 'chead' });
+      // The add form opens under the header, from the collection's options. An empty collection shows a link to it there.
+      const slot = h('div', { class: 'add-slot' });
+      const first = ch.pieces.length ? null : h('button', { type: 'button', class: 'add-first', onclick: () => add() }, ch.kind === 'homes' ? 'Add the first home' : 'Add the first piece');
+      const closeAdd = () => slot.replaceChildren(...(first ? [first] : []));
+      closeAdd();
+      const add = () => { if (!slot.querySelector('form')) slot.replaceChildren(addPieceForm(ch, render, closeAdd)); slot.querySelector('input').focus(); };
       const view = h('a', { href: '/c/' + ch.slug, target: '_blank' }); view.innerHTML = 'View ${ICON.out}';
       const show = () => {
         box.replaceChildren(
           h('div', {}, h('h1', { class: 'line' }, h('span', {}, ch.title), ' ', h('span', { class: 'soft' }, 'by ' + ME.name), ch.description ? h('span', { class: 'soft' }, ' / ' + ch.description) : null),
             ch.kind === 'homes' ? h('small', {}, ME.homesOn ? 'Homes · public, inquire only' : 'Homes · hidden until you turn on homes in Admin') : null),
-          ...options(ch.title, ch.id, [view, ['Edit', edit], ['Delete', remove]]));
+          ...options(ch.title, ch.id, [[ch.kind === 'homes' ? 'Add a home' : 'Add a piece', add], view, ['Edit', edit], ['Delete', remove]]));
       };
       const edit = () => {
         const out = h('p', {});
@@ -707,7 +713,7 @@ app.get("/me", async (req, res) => {
         if (!confirm(msg)) return;
         try { await api('DELETE', '/api/channels/' + ch.id); render(); } catch (err) { alert(err.message); }
       };
-      show(); return box;
+      show(); return [box, slot];
     }
 
     function renderPayouts(me) {
@@ -807,10 +813,8 @@ app.get("/me", async (req, res) => {
       if (!me.channels.length) root.append(h('div', { class: 'msg' }, h('small', {}, 'No collections yet. Create your first one above.')));
       for (const ch of me.channels) {
         root.append(h('section', { class: 'chan' },
-          chanHead(ch),
-          addPieceForm(ch, render),
-          ...ch.pieces.map((p) => pieceRow(p, render, ch.kind === 'homes')),
-          ch.pieces.length ? null : h('small', { class: 'empty' }, 'Nothing in this collection yet.')));
+          ...chanHead(ch),
+          ...ch.pieces.map((p) => pieceRow(p, render, ch.kind === 'homes'))));
       }
     }
 
