@@ -15,6 +15,7 @@ import { SAMPLE_DOMAIN, addSample, fillSamplePhotos, removeSample, sampleStatus 
 import { IMG_FILE, IMG_PATH, deletePhoto, getPhoto, reframePhoto, refitCutout, saveCutout, savePhoto, storageCheck, storageConfig, storageReady, thumbOf } from "./storage.js";
 import { CLIENT_JS, ICON, esc, heartBtn, markFollowing, money, page, tile, wall } from "./views.js";
 import { button, emailShell, p as para } from "./emailTemplate.js";
+import { peopleRouter } from "./people.js";
 import { finePrintPage } from "./policies.js";
 import { standardPage, welcomePage, WELCOME_DEFAULT, type WelcomeCopy } from "./standard.js";
 import { payoutStatus, paymentsRouter, stripeWebhook } from "./payments.js";
@@ -33,6 +34,7 @@ app.use(express.urlencoded({ extended: false }));
 const getUser = async (req: Request) =>
   (await auth.api.getSession({ headers: fromNodeHeaders(req.headers) }))?.user ?? null;
 
+app.use(peopleRouter((req) => getUser(req), (email) => ADMINS.includes(email.toLowerCase())));
 app.use(paymentsRouter((req) => getUser(req), (email) => ADMINS.includes(email.toLowerCase())));
 
 const needCurator = async (req: Request, res: Response, next: NextFunction) => {
@@ -640,7 +642,7 @@ app.get("/me", async (req, res) => {
         ] : []),
         h(home ? 'textarea' : 'input', { name: 'description', placeholder: home ? 'About the home (optional)' : 'Details (optional)' }),
         home ? null : h('input', { name: 'shipping', type: 'number', min: '0', step: '0.01', placeholder: 'Shipping in dollars (0 or blank = free)', inputmode: 'decimal' }),
-        home ? null : h('small', { class: 'tip' }, 'Not sure what to charge? Email hello@curatorsrow.com for a list of recommended shippers. The buyer pays you this amount; you pay the shipper.'),
+        home ? null : h('small', { class: 'tip' }, 'Not sure what to charge? Ask one of ', h('a', { href: '/people#shipping', target: '_blank' }, 'our recommended shippers'), ' for a quote, or email hello@curatorsrow.com. The buyer pays you this amount; you pay the shipper.'),
         h('button', {}, home ? 'Add home' : 'Add piece'), out);
       return h('details', {}, h('summary', {}, home ? '+ Add a home' : '+ Add a piece'), f);
     }
