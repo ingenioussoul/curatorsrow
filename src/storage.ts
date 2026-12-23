@@ -82,6 +82,15 @@ export async function saveCutout(input: Buffer): Promise<string | null> {
   return `/img/${id}.webp`;
 }
 
+// The same, for a photo we already store.
+export async function cutoutStored(src: string): Promise<string | null> {
+  const f = IMG_PATH.test(src) ? await getPhoto(src.slice(5)) : null;
+  if (!f) return null;
+  const chunks: Buffer[] = [];
+  for await (const c of f.body as AsyncIterable<Buffer>) chunks.push(Buffer.from(c));
+  return saveCutout(Buffer.concat(chunks));
+}
+
 export async function getPhoto(file: string) {
   if (!s3) return null;
   try {
