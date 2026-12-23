@@ -131,6 +131,8 @@ export const people = pgTable("people", {
   website: text("website"),
   email: text("email"),
   phone: text("phone"),
+  photo: text("photo"), // /img/… path; a plain block of colour stands in when empty
+  userId: text("user_id").unique().references(() => user.id, { onDelete: "set null" }), // who can sign in and edit this entry
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

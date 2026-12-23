@@ -7,13 +7,13 @@ import { z } from "zod";
 import QRCode from "qrcode";
 import { auth, linkCatchers } from "./auth.js";
 import { db } from "./db/index.js";
-import { channels, followers, inquiries, orders, payoutAccounts, pieces, session, settings, user, verification } from "./db/schema.js";
+import { channels, followers, inquiries, orders, payoutAccounts, people, pieces, session, settings, user, verification } from "./db/schema.js";
 import { mailDiagnostics, sendMail } from "./mail.js";
 import { setupDatabase } from "./setup.js";
 import { runDigest, startDigestScheduler } from "./digest.js";
 import { SAMPLE_DOMAIN, addSample, fillSamplePhotos, removeSample, sampleStatus } from "./sample.js";
-import { IMG_FILE, IMG_PATH, deletePhoto, getPhoto, reframePhoto, refitCutout, cutoutStored, savePhoto, storageCheck, storageConfig, storageReady, thumbOf } from "./storage.js";
-import { CLIENT_JS, ICON, esc, heartBtn, markFollowing, money, page, tile, wall } from "./views.js";
+import { IMG_FILE, IMG_PATH, deletePhoto, getPhoto, reframePhoto, refitCutout, saveCutout, savePhoto, storageCheck, storageConfig, storageReady, thumbOf } from "./storage.js";
+import { CLIENT_JS, ICON, esc, heartBtn, markFollowing, money, page, tile, cardWall, stackWall, wall } from "./views.js";
 import { button, emailShell, p as para } from "./emailTemplate.js";
 import { peopleRouter } from "./people.js";
 import { finePrintPage } from "./policies.js";
@@ -34,12 +34,20 @@ app.use(express.urlencoded({ extended: false }));
 const getUser = async (req: Request) =>
   (await auth.api.getSession({ headers: fromNodeHeaders(req.headers) }))?.user ?? null;
 
+// Partners sign in too, but only to edit their own entry in People. Everything a curator can do goes through here.
+const getCurator = async (req: Request) => { const u = await getUser(req); return u && !u.partner ? u : null; };
+app.get(["/me", "/orders", "/people", "/admin", "/connect/start"], async (req, res, next) => {
+  if ((await getUser(req))?.partner) return void res.redirect("/partner");
+  next();
+});
+
 app.use(peopleRouter((req) => getUser(req), (email) => ADMINS.includes(email.toLowerCase())));
-app.use(paymentsRouter((req) => getUser(req), (email) => ADMINS.includes(email.toLowerCase())));
+app.use(paymentsRouter((req) => getCurator(req), (email) => ADMINS.includes(email.toLowerCase())));
 
 const needCurator = async (req: Request, res: Response, next: NextFunction) => {
   const u = await getUser(req);
   if (!u) return void res.status(401).json({ error: "Not signed in" });
+  if (u.partner) return void res.status(403).json({ error: "Curators only" });
   res.locals.user = u;
   next();
 };
@@ -93,6 +101,7 @@ app.post("/api/invites", needAdmin, async (req, res) => {
   const body = z.object({ email: z.email(), name: z.string().min(1), via: z.enum(["email", "text"]).optional(), note: z.string().trim().max(1000).optional() }).parse(req.body);
   const email = body.email.toLowerCase();
   await db.insert(user).values({ id: randomUUID(), name: body.name, email, emailVerified: false, inviteNote: body.note || null }).onConflictDoNothing();
+  await db.update(user).set({ partner: false }).where(eq(user.email, email)); // a partner invited to curate becomes a curator
   if (body.note) await db.update(user).set({ inviteNote: body.note }).where(eq(user.email, email));
   // "text": keep the link and hand it back, so the admin texts it from their own phone.
   let link: string | undefined;
@@ -110,7 +119,7 @@ const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").repla
 
 app.post("/api/channels", needCurator, async (req, res) => {
   const b = z.object({ title: z.string().min(1), description: z.string().optional(), kind: z.enum(["pieces", "homes"]).optional() }).parse(req.body);
-  if (b.kind === "homes" && !isAdminUser(res.locals.user)) return void res.status(403).json({ error: "Only an admin can create a homes channel." });
+  if (b.kind === "homes" && !isAdminUser(res.locals.user)) return void res.status(403).json({ error: "Only an admin can create a homes collection." });
   const slug = `${slugify(b.title)}-${randomBytes(2).toString("hex")}`;
   const [row] = await db.insert(channels).values({ id: randomUUID(), curatorId: res.locals.user.id, slug, ...b }).returning();
   res.status(201).json(row);
@@ -123,7 +132,6 @@ app.post("/api/channels/:id/pieces", needCurator, async (req, res) => {
     shippingCents: z.number().int().min(0).max(1_000_000).optional(),
     imageUrl: z.union([z.url(), z.string().regex(IMG_PATH)]),
     imageSource: z.string().regex(IMG_PATH).optional(),
-    photos: z.array(z.string().regex(IMG_PATH)).max(5).optional(), // extra photos after the cover, in order
     // Homes only
     area: z.string().trim().max(80).optional(),
     beds: z.number().int().min(0).max(99).optional(),
@@ -135,7 +143,7 @@ app.post("/api/channels/:id/pieces", needCurator, async (req, res) => {
   }).parse(req.body);
   const [ch] = await db.select().from(channels)
     .where(and(eq(channels.id, req.params.id), eq(channels.curatorId, res.locals.user.id)));
-  if (!ch) return void res.status(404).json({ error: "Channel not found" });
+  if (!ch) return void res.status(404).json({ error: "Collection not found" });
   const { area, beds, baths, sqft, listedBy, listedBroker, listedBrokerUrl, ...base } = b;
   const home = ch.kind === "homes" ? { area, beds, baths, sqft, listedBy, listedBroker, listedBrokerUrl, shippingCents: 0 } : {};
   const [row] = await db.insert(pieces).values({ id: randomUUID(), channelId: ch.id, ...base, ...home }).returning();
@@ -149,13 +157,9 @@ app.post("/api/upload", needCurator, express.raw({ type: ["image/*", "applicatio
   let originalUrl: string;
   try { originalUrl = await savePhoto(req.body); }
   catch { return void res.status(400).json({ error: "That file isn't a photo we can read. Try a JPG or PNG." }); }
-  res.status(201).json({ originalUrl });
-});
-
-// Background removal, only when the curator asks for it. The stored original is kept, so they can switch back.
-app.post("/api/cutout", needCurator, async (req, res) => {
-  const b = z.object({ src: z.string().regex(IMG_PATH) }).parse(req.body);
-  res.status(201).json({ cutoutUrl: await cutoutStored(b.src) });
+  // The cut-out is the default; the original is kept so the curator can switch back.
+  const cutoutUrl = await saveCutout(req.body);
+  res.status(201).json({ imageUrl: cutoutUrl ?? originalUrl, cutoutUrl, originalUrl });
 });
 
 // Framing: place a stored photo in the 3:4 tile (zoom and position). Returns a new photo; the source is kept.
@@ -198,6 +202,11 @@ async function curatorPath(userId: string): Promise<string> {
   return "/";
 }
 
+// One collection on the home and curator pages: a stack of cards on phones, a wall tile on wider screens.
+const collectionTile = (c: { slug: string; title: string; kind: string }, cover: string, n: number, by = "") =>
+  tile(`/c/${c.slug}`, thumbOf(cover), c.title, `${by}${n} ${c.kind === "homes" ? "home" : "piece"}${n === 1 ? "" : "s"}`,
+    n > 2 ? "p3" : n === 2 ? "p2" : "", "", "", thumbOf(cover) !== cover ? cover : "");
+
 app.get("/curator/:handle", async (req, res) => {
   const [u] = await db.select({ id: user.id, name: user.name, image: user.image, bio: user.bio }).from(user).where(eq(user.handle, req.params.handle));
   const notFound = () => void res.status(404).send(page("Not found", `<div class="msg">No such curator.</div>`));
@@ -210,25 +219,25 @@ app.get("/curator/:handle", async (req, res) => {
     const ps = await db.select().from(pieces).where(eq(pieces.channelId, c.id)).orderBy(desc(pieces.createdAt));
     if (!ps.length) continue;
     const cover = ps.find((p) => p.status === "available") ?? ps[0];
-    cards.push(tile(`/c/${c.slug}`, thumbOf(cover.imageUrl), c.title, `${ps.length} ${c.kind === "homes" ? "home" : "piece"}${ps.length === 1 ? "" : "s"}`, "", ""));
+    cards.push(collectionTile(c, cover.imageUrl, ps.length));
   }
-  const count = cards.length ? `, ${cards.length} channel${cards.length === 1 ? "" : "s"}` : "";
+  const count = cards.length ? `, ${cards.length} collection${cards.length === 1 ? "" : "s"}` : "";
   res.send(page(`${u.name} — Curators Row`, `
     <header class="bare"><div class="ch-intro"><h1 class="line"><span>${esc(u.name)}</span> <span class="soft">/ Curator${count}</span></h1>
     ${u.bio || u.image ? `<div class="about">${avatar(u.name, u.image)}${u.bio ? `<p>${esc(u.bio)}</p>` : ""}</div>` : ""}
     ${cards.length ? "" : `<p class="soft" style="font-style:italic;font-size:16px;margin:28px 0 0">First pieces coming soon.</p>`}</div></header>
-    ${cards.length ? wall(cards.join("")) : ""}`));
+    ${cards.length ? stackWall(cards.join(""), cards.length) : ""}`));
 });
 
 app.get("/c/:slug", async (req, res) => {
   const [ch] = await db.select().from(channels).where(eq(channels.slug, req.params.slug));
-  if (ch?.kind === "homes" && !(await canSeeHomes(req))) return void res.status(404).send(page("Not found", `<div class="msg">No such channel.</div>`));
-  if (!ch) return void res.status(404).send(page("Not found", `<div class="msg">No such channel.</div>`));
+  if (ch?.kind === "homes" && !(await canSeeHomes(req))) return void res.status(404).send(page("Not found", `<div class="msg">No such collection.</div>`));
+  if (!ch) return void res.status(404).send(page("Not found", `<div class="msg">No such collection.</div>`));
   const [curator] = await db.select({ name: user.name }).from(user).where(eq(user.id, ch.curatorId));
   const curatorUrl = await curatorPath(ch.curatorId);
   const items = soldLast(await db.select().from(pieces).where(eq(pieces.channelId, ch.id)).orderBy(desc(pieces.createdAt)));
   const lead = items.find((p) => p.status !== "sold") ?? items[0];
-  const cards = items.map((p) => tile(`/p/${p.id}`, thumbOf(p.imageUrl), p.title, p.status === "sold" ? "Sold" : ch.kind !== "homes" && p.priceCents == null ? "Not for sale" : money(p.priceCents), p.status, p.title, p.id)).join("");
+  const cards = items.map((p) => tile(`/p/${p.id}`, thumbOf(p.imageUrl), p.title, p.status === "sold" ? "Sold" : ch.kind !== "homes" && p.priceCents == null ? "Not for sale" : money(p.priceCents), p.status, p.title, p.id, thumbOf(p.imageUrl) !== p.imageUrl ? p.imageUrl : "")).join("");
   const hidden = ch.kind === "homes" && !(await homesOn()) ? `<div class="thanks">Only you can see this. Homes are off for everyone else until you turn them on in Admin.</div>` : "";
   res.send(page(`${ch.title} — Curators Row`, `
     <header class="bare"><div class="ch-intro"><h1 class="line"><span>${esc(ch.title)}</span> <span class="soft">by <a class="by" href="${esc(curatorUrl)}">${esc(curator?.name ?? "")}</a></span> <button type="button" class="fw" data-pop data-follow-ch="${esc(ch.id)}" aria-controls="followPop" aria-expanded="false">Follow</button></h1>
@@ -237,12 +246,12 @@ app.get("/c/:slug", async (req, res) => {
         <button type="button" class="x" data-pop aria-controls="followPop">Not now</button>
         <div class="art">${lead ? `<img src="${esc(thumbOf(lead.imageUrl))}" alt="" loading="lazy">` : ""}</div>
         <div class="txt"><p class="k">Follow</p><h2>${esc(ch.title)}</h2><p class="by">by ${esc(curator?.name ?? "")}</p>
-        <p class="b when-off">A short email when new pieces arrive in this channel. At most once a day.</p>
+        <p class="b when-off">A short email when new pieces arrive in this collection. At most once a day.</p>
         <form class="follow" method="post" action="/follow"><input type="hidden" name="channelId" value="${esc(ch.id)}"><label class="sr" for="followEmail">Your email</label><input id="followEmail" type="email" name="email" placeholder="Your email" autocomplete="email" required><button>Follow</button></form>
-        <p class="b when-on">You're following this channel. Every email has an unsubscribe link.</p>
+        <p class="b when-on">You're following this collection. Every email has an unsubscribe link.</p>
         <p class="fine when-off">Unsubscribe anytime, from any email.</p></div>
       </div></header>
-    ${hidden}${wall(cards)}`));
+    ${hidden}${cardWall(cards, items.length)}`));
 });
 
 // --- Follow by email (no account) ---
@@ -250,17 +259,17 @@ app.post("/follow", async (req, res) => {
   const b = z.object({ channelId: z.string(), email: z.email() }).parse(req.body);
   const email = b.email.toLowerCase();
   const [ch] = await db.select().from(channels).where(eq(channels.id, b.channelId));
-  if (!ch || (ch.kind === "homes" && !(await canSeeHomes(req)))) return void res.status(404).send(page("Not found", `<div class="msg">No such channel.</div>`));
+  if (!ch || (ch.kind === "homes" && !(await canSeeHomes(req)))) return void res.status(404).send(page("Not found", `<div class="msg">No such collection.</div>`));
   await db.insert(followers).values({ id: randomUUID(), email, channelId: ch.id, token: randomBytes(24).toString("hex") }).onConflictDoNothing();
   const [row] = await db.select().from(followers).where(and(eq(followers.email, email), eq(followers.channelId, ch.id)));
-  if (row.confirmedAt) return void res.send(page("Following", `<div class="msg">You already follow this channel.</div>${markFollowing(ch.id)}`));
+  if (row.confirmedAt) return void res.send(page("Following", `<div class="msg">You already follow this collection.</div>${markFollowing(ch.id)}`));
   if (tooManyFollows(req.ip ?? "unknown")) return void res.status(429).send(page("Try later", `<div class="msg">Too many follow requests. Please try again later.</div>`));
   const link = `${BASE_URL}/follow/confirm?token=${row.token}`;
   await sendMail(email, `Confirm: follow ${ch.title}`, emailShell({
     preview: `One click to follow ${ch.title}`, heading: "Confirm your follow", sub: ch.title,
-    body: para(`One click to follow <b>${esc(ch.title)}</b>. You'll get a short email when new pieces arrive, at most once a day.`) + button("Yes, follow this channel", link)
+    body: para(`One click to follow <b>${esc(ch.title)}</b>. You'll get a short email when new pieces arrive, at most once a day.`) + button("Yes, follow this collection", link)
       + para(`<span style="font-size:14px;color:#7b775f">Button not working? Paste this into your browser:<br>${esc(link)}</span>`),
-    footer: "If you didn't ask to follow this channel, you can ignore this email and nothing will happen.",
+    footer: "If you didn't ask to follow this collection, you can ignore this email and nothing will happen.",
   }));
   res.send(page("Check your email", `<div class="msg">Check your email to confirm.</div>`));
 });
@@ -289,17 +298,17 @@ app.patch("/api/channels/:id", needCurator, async (req, res) => {
   const b = z.object({ title: z.string().trim().min(1).max(120), description: z.string().trim().max(200).optional() }).parse(req.body);
   const [row] = await db.update(channels).set({ title: b.title, description: b.description || null })
     .where(and(eq(channels.id, req.params.id), eq(channels.curatorId, res.locals.user.id))).returning();
-  if (!row) return void res.status(404).json({ error: "Channel not found" });
+  if (!row) return void res.status(404).json({ error: "Collection not found" });
   res.json(row);
 });
 
 app.delete("/api/channels/:id", needCurator, async (req, res) => {
   const [ch] = await db.select().from(channels).where(and(eq(channels.id, req.params.id), eq(channels.curatorId, res.locals.user.id)));
-  if (!ch) return void res.status(404).json({ error: "Channel not found" });
+  if (!ch) return void res.status(404).json({ error: "Collection not found" });
   const [sold] = await db.select({ n: sql<number>`count(*)::int` }).from(orders).innerJoin(pieces, eq(pieces.id, orders.pieceId)).where(and(eq(pieces.channelId, ch.id), inArray(orders.status, ["paid", "refunded"])));
-  if (sold.n) return void res.status(409).json({ error: "This channel has sold pieces, so it can't be deleted: your order records live here. You can edit it or mark pieces available instead." });
+  if (sold.n) return void res.status(409).json({ error: "This collection has sold pieces, so it can't be deleted: your order records live here. You can edit it or mark pieces available instead." });
   const [inCheckout] = await db.select({ id: pieces.id }).from(pieces).where(and(eq(pieces.channelId, ch.id), sql`${pieces.reservedUntil} > now()`));
-  if (inCheckout) return void res.status(409).json({ error: `A piece in this channel is on hold for an invited buyer. It frees up when the hold ends, or ask ${HOST} to release it.` });
+  if (inCheckout) return void res.status(409).json({ error: `A piece in this collection is on hold for an invited buyer. It frees up when the hold ends, or ask ${HOST} to release it.` });
   const imgs = await db.select({ imageUrl: pieces.imageUrl, imageSource: pieces.imageSource, photos: pieces.photos }).from(pieces).where(eq(pieces.channelId, ch.id));
   await db.delete(channels).where(eq(channels.id, ch.id)); // pieces and followers go with it
   for (const i of imgs) { await deletePhoto(i.imageUrl); if (i.imageSource) await deletePhoto(i.imageSource); for (const u of i.photos) await deletePhoto(u); }
@@ -322,7 +331,8 @@ app.get("/api/session", async (req, res) => {
       .where(and(eq(inquiries.status, "new"), sql`${pieces.status} <> 'sold'`));
     toAnswer = r.n;
   }
-  res.json({ in: !!u, admin, toShip, toAnswer });
+  const [mine] = u ? await db.select({ id: people.id }).from(people).where(eq(people.userId, u.id)) : [];
+  res.json({ in: !!u, partner: !!u?.partner, profile: !!mine, admin, toShip, toAnswer });
 });
 
 app.get("/api/me", needCurator, async (_req, res) => {
@@ -376,7 +386,8 @@ app.patch("/api/pieces/:id", needCurator, async (req, res) => {
     imageUrl: z.string().regex(IMG_PATH).optional(),
     imageSource: z.string().regex(IMG_PATH).optional(),
     photos: z.array(z.string().regex(IMG_PATH)).max(5).optional(), // extra photos after the cover, in order
-  }).parse(req.body);
+    cover: z.string().regex(IMG_PATH).optional(), // a newly uploaded photo to replace the cover
+  }).refine((v) => !v.cover || Object.keys(v).length === 1, "Replace the cover on its own").parse(req.body);
   if (!(await ownedPiece(req.params.id, res.locals.user.id))) return void res.status(404).json({ error: "Piece not found" });
   let oldPhoto: string | null = null, dropped: string[] = [];
   if (b.photos) {
@@ -390,6 +401,17 @@ app.patch("/api/pieces/:id", needCurator, async (req, res) => {
     if (cur.imageUrl !== source && cur.imageUrl !== b.imageUrl) oldPhoto = cur.imageUrl;
   }
   if (!Object.keys(b).length) return void res.status(400).json({ error: "Nothing to change" });
+  if (b.cover) {
+    // Replaced photos are deleted, so a photo any piece already uses can't become a second piece's cover.
+    const [used] = await db.select({ id: pieces.id }).from(pieces)
+      .where(sql`${pieces.imageUrl} = ${b.cover} or ${pieces.imageSource} = ${b.cover} or ${pieces.photos} @> ${JSON.stringify([b.cover])}::jsonb`).limit(1);
+    if (used) return void res.status(400).json({ error: "That photo is already in use" });
+    const [cur] = await db.select({ imageUrl: pieces.imageUrl, imageSource: pieces.imageSource }).from(pieces).where(eq(pieces.id, req.params.id));
+    const [row] = await db.update(pieces).set({ imageUrl: b.cover, imageSource: null }).where(eq(pieces.id, req.params.id)).returning();
+    await deletePhoto(cur.imageUrl);
+    if (cur.imageSource) await deletePhoto(cur.imageSource);
+    return void res.json(row);
+  }
   if (b.status === "available") {
     const [paid] = await db.select({ id: orders.id }).from(orders).where(and(eq(orders.pieceId, req.params.id), eq(orders.status, "paid")));
     if (paid) return void res.status(409).json({ error: "This piece was paid for, so it stays sold. If the sale is cancelled, the refund puts it back on sale." });
@@ -424,10 +446,10 @@ app.get("/me", async (req, res) => {
       <form id="nameForm" class="stack"><input id="nameInput" required maxlength="80" placeholder="Your name">
         <textarea id="bioInput" maxlength="160" placeholder="A few lines about you: what you collect, where you're based, what draws you to a piece."></textarea><small id="bioCount"></small><button>Save</button></form><p id="nameOut"></p></div>
     <div id="payouts"></div>
-    <div class="msg" style="border-top:1px solid var(--line)"><h1>New channel</h1>
-      <form id="chForm" class="stack"><input name="title" placeholder="Channel title, e.g. Walnut &amp; Brass" required>
+    <div class="msg" style="border-top:1px solid var(--line)"><h1>New collection</h1>
+      <form id="chForm" class="stack"><input name="title" placeholder="Collection title, e.g. Walnut &amp; Brass" required>
         <input name="description" placeholder="One line about it (optional)">
-        <select name="kind" id="chKind" aria-label="Kind of channel" hidden><option value="pieces">Furnishings and lighting</option><option value="homes">Homes (inquire only)</option></select><button>Create channel</button></form><p id="chOut"></p></div>
+        <select name="kind" id="chKind" aria-label="Kind of collection" hidden><option value="pieces">Furnishings and lighting</option><option value="homes">Homes (inquire only)</option></select><button>Create collection</button></form><p id="chOut"></p></div>
     <div id="channels"></div>
     <script>
     ${CLIENT_JS}
@@ -489,123 +511,103 @@ app.get("/me", async (req, res) => {
     }
     const ownPhoto = (u) => String(u || '').startsWith('/img/');
 
-    // The x in a photo's corner.
-    const xButton = (fn) => h('button', { type: 'button', class: 'x-photo', 'aria-label': 'Delete photo', title: 'Delete photo', onclick: fn }, '×');
-    async function uploadPiecePhoto(photo) {
-      const up = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': photo.type || 'application/octet-stream' }, body: photo });
-      const uj = await up.json().catch(() => ({})); if (!up.ok) throw new Error(uj.error || 'Upload failed');
-      return uj.originalUrl;
-    }
-    // Choose new photos: several at once, each with its own delete and an optional background removal.
-    // With opts.cover, the first photo is the cover: it can be framed, and any other can take its place.
-    function photoPicker(opts) {
-      let items = [], uploads = Promise.resolve();
-      const list = h('div', { class: 'pick-list' }), frame = h('div', {}), note = h('small', { class: 'tip' });
-      const file = h('input', { type: 'file', accept: 'image/*', multiple: '', hidden: '', onchange: () => {
-        const photos = [...file.files]; file.value = '';
-        const room = opts.max - items.length;
-        note.textContent = photos.length > room ? 'Up to ' + opts.max + ' photos, so only the first ' + room + ' were added.' : '';
-        for (const p of photos.slice(0, room)) items.push(item(p));
-        draw();
-      } });
-      const pick = h('button', { type: 'button', class: 'ghost pick-add', onclick: () => file.click() }, '+ Choose photos');
-      const link = (text, fn) => h('a', { href: '#', onclick: (e) => { e.preventDefault(); fn(); } }, text);
-
-      function item(photo) {
-        const it = { original: null, cutout: null, job: null, framed: null };
-        const img = h('img', { class: 'preview', alt: '', src: URL.createObjectURL(photo) });
-        const status = h('small', { class: 'tip' }, 'Uploading…'), slot = h('div', {}), acts = h('div', { class: 'pick-acts' });
-        const box = h('input', { type: 'checkbox' }), row = h('label', { class: 'keep', hidden: '' }, box, ' Remove background');
-        const chosen = () => (box.checked && it.cutout) || it.original;
-        const show = () => { it.framed = null; slot.replaceChildren(); img.src = chosen(); it.draw(items[0] === it); };
-        // The cut-out is made only when it's asked for.
-        box.onchange = () => {
-          if (!box.checked || it.cutout) { status.textContent = box.checked ? 'Background removed.' : 'Photo ready.'; show(); return; }
-          status.textContent = 'Removing the background…'; show();
-          it.job = it.job || api('POST', '/api/cutout', { src: it.original }).then((j) => {
-            if (!j.cutoutUrl) throw new Error('This background couldn’t be removed cleanly, so the original photo is used.');
-            it.cutout = j.cutoutUrl;
-            if (box.checked) { status.textContent = 'Background removed.'; show(); }
-          }).catch((err) => { it.job = null; if (box.checked) { box.checked = false; status.textContent = err.message; show(); } });
-        };
-        it.draw = (first) => {
-          if (!first || !opts.cover) slot.replaceChildren();
-          img.src = first && opts.cover && it.framed ? it.framed : it.original ? chosen() : img.src;
-          acts.replaceChildren(
-            opts.cover && first && it.original && (!box.checked || it.cutout) ? link('Adjust framing', () => slot.replaceChildren(framer(chosen(), (url) => { it.framed = url; img.src = url; slot.replaceChildren(); }, () => slot.replaceChildren()))) : '',
-            opts.cover && !first ? link('Make cover', () => { items = [it, ...items.filter((x) => x !== it)]; draw(); }) : '',
-            '');
-          cap.hidden = !(opts.cover && first && items.length > 1);
-        };
-        const cap = h('b', { hidden: '' }, 'Cover');
-        it.el = h('div', { class: 'pick' }, img, xButton(() => { items = items.filter((x) => x !== it); note.textContent = ''; draw(); }), h('div', { class: 'pick-side' }, cap, status, row, acts)); it.slot = slot;
-        // One upload at a time, so a handful of large photos doesn't choke a phone connection.
-        it.up = uploads = uploads.then(async () => {
-          if (!items.includes(it)) return;
-          try { it.original = await uploadPiecePhoto(photo); status.textContent = 'Photo ready.'; row.hidden = Boolean(opts.home); if (items.includes(it)) it.draw(items[0] === it); }
-          catch (err) { it.error = err.message; status.textContent = err.message; }
-        });
-        // What to save. A failed upload or background removal stops the save so the curator can decide.
-        it.ready = async () => {
-          await it.up; if (it.error) throw new Error('One photo didn’t upload. Delete it, or choose it again.');
-          if (box.checked) { if (it.job) await it.job; if (!box.checked) throw new Error('A background wasn’t removed. Save again to use the original photo.'); }
-          return { url: chosen(), framed: it.framed };
-        };
-        return it;
-      }
-      const draw = () => {
-        // Keep elements in place where possible; only the order and the controls change.
-        list.replaceChildren(...items.map((it) => it.el), pick); // the add button is the next tile in the row
-        frame.replaceChildren(...(items.length ? [items[0].slot] : []));
-        items.forEach((it, i) => it.draw(i === 0));
-        pick.textContent = items.length ? '+ Add more' : '+ Choose photos';
-        pick.hidden = items.length >= opts.max;
-        if (opts.onchange) opts.onchange(items.length);
-      };
-      list.append(pick);
-      return { el: h('div', { class: 'picker' }, list, frame, file, note),
-        ready: async () => { const out = []; for (const it of items.slice()) out.push(await it.ready()); return out; } };
-    }
-
-    // Extra photos after the cover (up to 5): add, reorder, remove.
-    function photosPanel(p, reload, close) {
-      let list = (p.photos || []).slice();
-      const box = h('div', { class: 'photos-panel' }), msg = h('small', {});
+    // The cover, which can be replaced, then up to 5 more: pick several at once, each saves as soon as it's ready. Reorder and remove too.
+    function photosPanel(p, reload, close, home) {
+      const MAX = 5;
+      let list = (p.photos || []).slice(), busy = false;
+      const box = h('div', { class: 'photos-panel' }), msg = h('small', { role: 'status' });
+      const store = async (next) => { await api('PATCH', '/api/pieces/' + p.id, { photos: next }); list = next; p.photos = next; draw(); };
       const save = async (next) => {
         msg.textContent = 'Saving…';
-        try { await api('PATCH', '/api/pieces/' + p.id, { photos: next }); list = next; p.photos = next; msg.textContent = 'Saved.'; draw(); }
-        catch (err) { msg.textContent = err.message; }
+        try { await store(next); msg.textContent = 'Saved.'; } catch (err) { msg.textContent = err.message; }
       };
       const move = (i, d) => { const n = list.slice(); const [x] = n.splice(i, 1); n.splice(i + d, 0, x); save(n); };
+      const keep = h('input', { type: 'checkbox' });
+      const keepRow = h('label', { class: 'keep' }, keep, ' Keep the original backgrounds');
+      const upload = async (photo) => {
+        const up = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': photo.type || 'application/octet-stream' }, body: photo });
+        const uj = await up.json().catch(() => ({})); if (!up.ok) throw new Error(uj.error || 'Upload failed');
+        return uj;
+      };
+      const replaceCover = async (photo) => {
+        const whole = home || keep.checked; let note;
+        busy = true; draw(); msg.textContent = 'Replacing the cover…';
+        try {
+          const uj = await upload(photo), url = whole || !uj.cutoutUrl ? uj.originalUrl : uj.cutoutUrl;
+          await api('PATCH', '/api/pieces/' + p.id, { cover: url });
+          p.imageUrl = url; p.imageSource = null;
+          const row = box.closest('.prow'); if (row) row.querySelector('img').src = thumb(url);
+          note = 'Cover replaced.' + (!whole && !uj.cutoutUrl ? ' The background couldn’t be removed cleanly, so the original is used.' : '');
+        } catch (err) { note = 'The cover wasn’t replaced: ' + err.message; }
+        busy = false; draw(); msg.textContent = note;
+      };
+      const coverTile = () => {
+        const file = h('input', { type: 'file', accept: 'image/*', class: 'sr', 'aria-label': 'Replace the cover', onchange: () => { if (file.files[0]) replaceCover(file.files[0]); } });
+        return h('div', { class: 'ph' }, h('img', { src: thumb(p.imageUrl), alt: 'Cover' }),
+          busy ? null : h('div', { class: 'ph-acts' }, h('span', { class: 'soft' }, 'Cover'), h('label', { class: 'ph-swap' }, file, 'Replace')));
+      };
+      const addAll = async (files) => {
+        const room = MAX - list.length, batch = files.slice(0, room), whole = home || keep.checked;
+        let added = 0, kept = 0; const failed = [];
+        busy = true; draw();
+        for (const [i, photo] of batch.entries()) {
+          msg.textContent = 'Adding photo ' + (i + 1) + ' of ' + batch.length + '…';
+          try {
+            const uj = await upload(photo);
+            if (!whole && !uj.cutoutUrl) kept++;
+            await store(list.concat(whole || !uj.cutoutUrl ? uj.originalUrl : uj.cutoutUrl)); added++;
+          } catch (err) { failed.push(err.message); }
+        }
+        busy = false; draw();
+        msg.textContent = [
+          added ? added + (added === 1 ? ' photo added.' : ' photos added.') : '',
+          kept ? (kept === 1 ? 'One background' : kept + ' backgrounds') + ' couldn’t be removed cleanly, so the original is used.' : '',
+          failed.length ? failed.length + (failed.length === 1 ? ' photo' : ' photos') + ' couldn’t be added: ' + failed[0] : '',
+          files.length > room ? 'A piece holds a cover and ' + MAX + ' more, so the rest were left out.' : '',
+        ].filter(Boolean).join(' ');
+      };
       const adder = () => {
-        const add = h('button', { type: 'button', hidden: '', onclick: async () => {
-          add.disabled = true; msg.textContent = 'Finishing the photos…';
-          try { const got = await picker.ready(); await save(list.concat(got.map((g) => g.url))); }
-          catch (err) { msg.textContent = err.message; }
-          add.disabled = false;
-        } }, 'Save photos');
-        const picker = photoPicker({ max: 5 - list.length, onchange: (n) => { add.hidden = !n; } });
-        return h('div', { class: 'stack' }, picker.el, add);
+        const file = h('input', { type: 'file', accept: 'image/*', multiple: '', 'aria-label': 'Choose photos', onchange: () => { if (file.files.length) addAll([...file.files]); } });
+        return h('div', { class: 'stack' }, file);
       };
       const draw = () => {
         box.replaceChildren(
-          h('p', { class: 'tip' }, list.length ? 'The cover comes first; these follow in this order.' : 'Add up to 5 more photos: details, the back, a maker’s mark.'),
-          h('div', { class: 'ph-line' }, h('div', { class: 'ph-list' }, ...list.map((u, i) => h('div', { class: 'ph' },
+          h('p', { class: 'tip' }, list.length ? 'The cover comes first; the rest follow in this order.' : home ? 'Replace the cover, or add up to 5 more photos. You can choose several at once.' : 'Replace the cover, or add up to 5 more photos: details, the back, a maker’s mark. You can choose several at once.'),
+          h('div', { class: 'ph-list' }, coverTile(), ...list.map((u, i) => h('div', { class: 'ph' },
             h('img', { src: thumb(u), alt: '' }),
-            xButton(() => { if (confirm('Delete this photo?')) save(list.filter((_, j) => j !== i)); }),
-            h('div', { class: 'ph-acts' },
+            busy ? null : h('div', { class: 'ph-acts' },
               i ? h('a', { href: '#', 'aria-label': 'Move earlier', onclick: (e) => { e.preventDefault(); move(i, -1); } }, '←') : '',
               i < list.length - 1 ? h('a', { href: '#', 'aria-label': 'Move later', onclick: (e) => { e.preventDefault(); move(i, 1); } }, '→') : '',
-              '')))),
-            list.length < 5 ? adder() : ''),
-          h('div', { class: 'pe-act' }, h('a', { href: '#', onclick: (e) => { e.preventDefault(); close(); reload(); } }, 'Done')), msg);
+              h('a', { href: '#', onclick: (e) => { e.preventDefault(); if (confirm('Remove this photo?')) save(list.filter((_, j) => j !== i)); } }, 'Remove'))))),
+          busy || home ? '' : keepRow, list.length < MAX && !busy ? adder() : '', msg,
+          busy ? '' : h('div', { class: 'pe-act' }, h('a', { href: '#', onclick: (e) => { e.preventDefault(); close(); reload(); } }, 'Done')));
       };
       draw(); return box;
     }
 
+    // Collections and pieces each have one icon; tapping it lists everything you can do, right there in the page.
+    // Only one list is open at a time. items: [label, what it does], or a ready-made link.
+    let shutTools = null;
+    function options(name, id, items, onopen) {
+      const shut = () => { list.hidden = true; toggle.setAttribute('aria-expanded', 'false'); if (shutTools === shut) shutTools = null; };
+      const list = h('div', { class: 'ptools', id: 'tools-' + id, hidden: '' }, ...items.filter(Boolean).map((it) => {
+        if (Array.isArray(it)) return h('button', { type: 'button', onclick: () => { shut(); it[1](); } }, it[0]);
+        it.addEventListener('click', shut); return it;
+      }));
+      const toggle = iconBtn('${ICON.sliders}', 'Options for ' + name, () => {
+        if (!list.hidden) return shut();
+        if (shutTools) shutTools();
+        if (onopen) onopen();
+        list.hidden = false; toggle.setAttribute('aria-expanded', 'true'); shutTools = shut;
+      });
+      toggle.setAttribute('aria-expanded', 'false'); toggle.setAttribute('aria-controls', list.id);
+      const esc = (e) => { if (e.key === 'Escape' && !list.hidden) { shut(); toggle.focus(); } };
+      toggle.addEventListener('keydown', esc); list.addEventListener('keydown', esc);
+      return [toggle, list];
+    }
     function pieceRow(p, reload, home) {
       const info = h('div', {}, h('b', {}, p.title), h('small', {}, priceText(p, home)));
-      const editBox = h('div', {});
+      const editBox = h('div', { class: 'edit-slot' });
       const edit = () => {
         const price = h('input', { type: 'number', min: '0', step: '0.01', placeholder: 'Price $', value: p.priceCents == null ? '' : String(p.priceCents / 100), inputmode: 'decimal' });
         const ship = h('input', { type: 'number', min: '0', step: '0.01', placeholder: 'Shipping $ (0 = free)', value: String((p.shippingCents || 0) / 100), inputmode: 'decimal' });
@@ -618,44 +620,75 @@ app.get("/me", async (req, res) => {
             catch (err) { msg.textContent = err.message; } } }, 'Save'),
           h('button', { class: 'ghost', onclick: () => editBox.replaceChildren() }, 'Cancel')), msg);
       };
-      return h('div', { class: 'prow' },
-        h('img', { src: thumb(p.imageUrl), alt: '' }),
-        info,
-        h('div', { class: 'acts' },
-          h('button', { class: 'ghost', onclick: edit }, home ? 'Price' : 'Price & shipping'),
-          ownPhoto(p.imageUrl) ? h('button', { class: 'ghost', onclick: () => {
-            const source = p.imageSource || p.imageUrl;
-            editBox.replaceChildren(framer(source, async (url) => { await api('PATCH', '/api/pieces/' + p.id, { imageUrl: url, imageSource: source }); reload(); }, () => editBox.replaceChildren()));
-          } }, 'Framing') : '',
-          ME.storageReady ? h('button', { class: 'ghost', onclick: () => editBox.replaceChildren(photosPanel(p, reload, () => editBox.replaceChildren())) },
-            'Photos' + (p.photos && p.photos.length ? ' (' + (p.photos.length + 1) + ')' : '')) : '',
-          h('a', { href: '/p/' + p.id + '/sheet', target: '_blank' }, 'Tear sheet'),
-          h('button', { class: 'ghost', onclick: async () => { try { await api('PATCH', '/api/pieces/' + p.id, { status: p.status === 'sold' ? 'available' : 'sold' }); reload(); } catch (err) { alert(err.message); } } }, p.status === 'sold' ? 'Mark available' : 'Mark sold'),
-          iconBtn('${ICON.trash}', 'Delete ' + p.title, async () => { if (!confirm('Delete "' + p.title + '"?')) return; try { await api('DELETE', '/api/pieces/' + p.id); reload(); } catch (err) { alert(err.message); } })),
-        h('div', { class: 'edit-slot' }, editBox));
+      const attempt = async (method, body) => { try { await api(method, '/api/pieces/' + p.id, body); reload(); } catch (err) { alert(err.message); } };
+      const closeEdit = () => editBox.replaceChildren();
+      const [toggle, list] = options(p.title, p.id, [
+        [home ? 'Price' : 'Price & shipping', edit],
+        ownPhoto(p.imageUrl) && ['Framing', () => {
+          const source = p.imageSource || p.imageUrl;
+          editBox.replaceChildren(framer(source, async (url) => { await api('PATCH', '/api/pieces/' + p.id, { imageUrl: url, imageSource: source }); reload(); }, closeEdit));
+        }],
+        ME.storageReady && ['Add or change photos', () => editBox.replaceChildren(photosPanel(p, reload, closeEdit, home))],
+        [p.status === 'sold' ? 'Mark available' : 'Mark sold', () => attempt('PATCH', { status: p.status === 'sold' ? 'available' : 'sold' })],
+        ['Delete', () => { if (confirm('Delete "' + p.title + '"?')) attempt('DELETE'); }],
+      ], closeEdit);
+      return h('div', { class: 'prow' }, h('img', { src: thumb(p.imageUrl), alt: '' }), info, toggle, list, editBox);
     }
 
-    function addPieceForm(ch, reload) {
+    function addPieceForm(ch, reload, close) {
       const home = ch.kind === 'homes';
-      const out = h('p', {}), btn = h('button', {}, home ? 'Add home' : 'Add piece');
-      const picker = photoPicker({ max: 6, cover: true, home });
+      const out = h('p', {});
+      const preview = h('img', { class: 'preview', alt: '', hidden: '' });
+      const status = h('small', { class: 'tip' });
+      const keep = h('input', { type: 'checkbox' });
+      const keepRow = h('label', { class: 'keep', hidden: '' }, keep, ' Keep the original background');
+      // Optional framing of the chosen photo; cleared whenever the photo or background choice changes.
+      let framed = null;
+      const frameSlot = h('div', {});
+      const chosen = () => (home || keep.checked || !urls.cutoutUrl ? urls.originalUrl : urls.cutoutUrl);
+      const frameLink = h('a', { href: '#', class: 'photo-pick', hidden: '', onclick: (e) => {
+        e.preventDefault(); if (!urls) return;
+        const src = chosen();
+        frameSlot.replaceChildren(framer(src, (url) => { framed = { url, src }; preview.src = url; frameSlot.replaceChildren(); }, () => frameSlot.replaceChildren()));
+      } }, 'Adjust framing');
+      // The photo uploads as soon as it's picked, so the curator sees the cut-out before saving.
+      let upload = null, urls = null;
+      const show = () => { if (!urls) return; framed = null; frameSlot.replaceChildren(); preview.src = chosen(); preview.hidden = false; frameLink.hidden = false; };
+      keep.onchange = show;
+      const file = h('input', { name: 'photo', type: 'file', accept: 'image/*', required: '', onchange: () => {
+        const photo = file.files[0]; urls = null; keep.checked = false; keepRow.hidden = true; framed = null; frameLink.hidden = true; frameSlot.replaceChildren();
+        if (!photo) { upload = null; preview.hidden = true; status.textContent = ''; return; }
+        preview.src = URL.createObjectURL(photo); preview.hidden = false;
+        status.textContent = home ? 'Uploading…' : 'Removing the background…';
+        const mine = upload = (async () => {
+          const up = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': photo.type || 'application/octet-stream' }, body: photo });
+          const uj = await up.json().catch(() => ({})); if (!up.ok) throw new Error(uj.error || 'Upload failed');
+          return uj;
+        })();
+        mine.then((uj) => {
+          if (upload !== mine) return;
+          if (home) { urls = { originalUrl: uj.originalUrl }; show(); status.textContent = 'Photo ready.'; return; }
+          urls = uj; show(); keepRow.hidden = !uj.cutoutUrl;
+          status.textContent = uj.cutoutUrl ? 'Background removed.' : 'This background couldn’t be removed cleanly, so the original photo is used.';
+        }, (err) => { if (upload === mine) status.textContent = err.message; });
+      } });
       const f = h('form', { class: 'stack', onsubmit: async (e) => {
-        e.preventDefault(); const d = new FormData(f); btn.disabled = true;
+        e.preventDefault(); const d = new FormData(f); const btn = f.querySelector('button'); btn.disabled = true;
         const price = parseFloat(d.get('price')); const ship = parseFloat(d.get('shipping'));
         try {
-          let imageUrl = d.get('imageUrl'), imageSource, photos;
+          let imageUrl = d.get('imageUrl');
           if (ME.storageReady) {
-            out.textContent = 'Finishing the photos…';
-            const [cover, ...rest] = await picker.ready();
-            if (!cover) throw new Error('Choose a photo');
-            imageUrl = cover.framed || cover.url;
-            imageSource = cover.framed ? cover.url : undefined;
-            photos = rest.map((g) => g.url);
+            if (!upload) throw new Error('Choose a photo');
+            out.textContent = 'Finishing the photo…';
+            const uj = await upload;
+            imageUrl = home || keep.checked || !uj.cutoutUrl ? uj.originalUrl : uj.cutoutUrl;
           }
+          const imageSource = framed && framed.src === imageUrl ? imageUrl : undefined;
+          if (imageSource) imageUrl = framed.url;
           out.textContent = 'Saving…';
           const num = (k) => { const n = parseInt(String(d.get(k) || '').replace(/[^0-9]/g, ''), 10); return isNaN(n) ? undefined : n; };
           const txt = (k) => String(d.get(k) || '').trim() || undefined;
-          await api('POST', '/api/channels/' + ch.id + '/pieces', { title: d.get('title'), imageUrl, imageSource, photos,
+          await api('POST', '/api/channels/' + ch.id + '/pieces', { title: d.get('title'), imageUrl, imageSource,
             description: d.get('description') || undefined, priceCents: isNaN(price) ? undefined : Math.round(price * 100),
             ...(home ? { area: txt('area'), beds: num('beds'), baths: txt('baths'), sqft: num('sqft'), listedBy: txt('listedBy'), listedBroker: txt('listedBroker'), listedBrokerUrl: txt('listedBrokerUrl') }
               : { shippingCents: isNaN(ship) ? 0 : Math.round(ship * 100) }) });
@@ -663,7 +696,12 @@ app.get("/me", async (req, res) => {
         } catch (err) { out.textContent = err.message; btn.disabled = false; }
       } },
         h('input', { name: 'title', placeholder: 'Title', required: '' }),
-        ME.storageReady ? picker.el : h('input', { name: 'imageUrl', type: 'url', placeholder: 'Photo link (https://…)', required: '' }),
+        ME.storageReady ? file : h('input', { name: 'imageUrl', type: 'url', placeholder: 'Photo link (https://…)', required: '' }),
+        ME.storageReady ? status : null,
+        ME.storageReady ? preview : null,
+        ME.storageReady ? keepRow : null,
+        ME.storageReady ? frameLink : null,
+        ME.storageReady ? frameSlot : null,
         h('input', { name: 'price', type: 'number', min: '0', step: '0.01', placeholder: home ? 'Price in dollars' : 'Price in dollars (optional)', inputmode: 'decimal' }),
         ...(home ? [
           h('input', { name: 'area', placeholder: 'Area, e.g. Preston Hollow, Dallas', maxlength: '80' }),
@@ -678,8 +716,8 @@ app.get("/me", async (req, res) => {
         h(home ? 'textarea' : 'input', { name: 'description', placeholder: home ? 'About the home (optional)' : 'Details (optional)' }),
         home ? null : h('input', { name: 'shipping', type: 'number', min: '0', step: '0.01', placeholder: 'Shipping in dollars (0 or blank = free)', inputmode: 'decimal' }),
         home ? null : h('small', { class: 'tip' }, 'Not sure what to charge? Ask one of ', h('a', { href: '/people#shipping', target: '_blank' }, 'our recommended shippers'), ' for a quote, or email hello@curatorsrow.com. The buyer pays you this amount; you pay the shipper.'),
-        btn, out);
-      return h('details', {}, h('summary', {}, home ? '+ Add a home' : '+ Add a piece'), f);
+        h('button', {}, home ? 'Add home' : 'Add piece'), h('button', { type: 'button', class: 'ghost', onclick: close }, 'Cancel'), out);
+      return f;
     }
 
     // svg is one of our own ICON strings; the label is what screen readers and the hover tip say.
@@ -690,19 +728,22 @@ app.get("/me", async (req, res) => {
 
     function chanHead(ch) {
       const box = h('div', { class: 'chead' });
+      // The add form opens under the header, from the collection's options. An empty collection shows a link to it there.
+      const slot = h('div', { class: 'add-slot' });
+      const first = ch.pieces.length ? null : h('button', { type: 'button', class: 'add-first', onclick: () => add() }, ch.kind === 'homes' ? 'Add the first home' : 'Add the first piece');
+      const closeAdd = () => slot.replaceChildren(...(first ? [first] : []));
+      closeAdd();
+      const add = () => { if (!slot.querySelector('form')) slot.replaceChildren(addPieceForm(ch, render, closeAdd)); slot.querySelector('input').focus(); };
       const view = h('a', { href: '/c/' + ch.slug, target: '_blank' }); view.innerHTML = 'View ${ICON.out}';
       const show = () => {
         box.replaceChildren(
           h('div', {}, h('h1', { class: 'line' }, h('span', {}, ch.title), ' ', h('span', { class: 'soft' }, 'by ' + ME.name), ch.description ? h('span', { class: 'soft' }, ' / ' + ch.description) : null),
             ch.kind === 'homes' ? h('small', {}, ME.homesOn ? 'Homes · public, inquire only' : 'Homes · hidden until you turn on homes in Admin') : null),
-          h('div', { class: 'acts' },
-            view,
-            iconBtn('${ICON.pencil}', 'Edit ' + ch.title, edit),
-            iconBtn('${ICON.trash}', 'Delete ' + ch.title, remove)));
+          ...options(ch.title, ch.id, [[ch.kind === 'homes' ? 'Add a home' : 'Add a piece', add], view, ['Edit', edit], ['Delete', remove]]));
       };
       const edit = () => {
         const out = h('p', {});
-        const t = h('input', { value: ch.title, required: '', maxlength: '120', placeholder: 'Channel title' });
+        const t = h('input', { value: ch.title, required: '', maxlength: '120', placeholder: 'Collection title' });
         const d = h('input', { value: ch.description || '', maxlength: '200', placeholder: 'One line about it (optional)' });
         box.replaceChildren(h('form', { class: 'stack', onsubmit: async (e) => {
           e.preventDefault();
@@ -717,7 +758,7 @@ app.get("/me", async (req, res) => {
         if (!confirm(msg)) return;
         try { await api('DELETE', '/api/channels/' + ch.id); render(); } catch (err) { alert(err.message); }
       };
-      show(); return box;
+      show(); return [box, slot];
     }
 
     function renderPayouts(me) {
@@ -814,13 +855,11 @@ app.get("/me", async (req, res) => {
       renderPayouts(me);
       document.getElementById('chKind').hidden = !me.isAdmin;
       const root = document.getElementById('channels'); root.replaceChildren();
-      if (!me.channels.length) root.append(h('div', { class: 'msg' }, h('small', {}, 'No channels yet. Create your first one above.')));
+      if (!me.channels.length) root.append(h('div', { class: 'msg' }, h('small', {}, 'No collections yet. Create your first one above.')));
       for (const ch of me.channels) {
         root.append(h('section', { class: 'chan' },
-          chanHead(ch),
-          addPieceForm(ch, render),
-          ...ch.pieces.map((p) => pieceRow(p, render, ch.kind === 'homes')),
-          ch.pieces.length ? null : h('small', { class: 'empty' }, 'Nothing in this channel yet.')));
+          ...chanHead(ch),
+          ...ch.pieces.map((p) => pieceRow(p, render, ch.kind === 'homes'))));
       }
     }
 
@@ -886,7 +925,7 @@ app.get("/p/:id", async (req, res) => {
     ["Price", sold ? "Sold" : p.priceCents != null ? esc(money(p.priceCents)) : "Not for sale"],
     ["Shipping", sold || p.priceCents == null ? "" : p.shippingCents ? esc(money(p.shippingCents)) : "Free"],
     ["Curator", `<a href="${esc(await curatorPath(p.curatorId))}">${esc(p.curatorName)}</a>`],
-    ["Channel", `<a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a>`],
+    ["Collection", `<a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a>`],
   ]).filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
   // Every piece is offered by invitation, so the icons always stand alone: no Buy now beside them.
   const icons = `${heartBtn(p.id, p.title, "")}<a class="sheet" href="/p/${esc(p.id)}/sheet" target="_blank" rel="noopener">Tear sheet</a>`;
@@ -920,7 +959,7 @@ app.get("/p/:id", async (req, res) => {
     <div class="split">
       ${figure(p.imageUrl, p.photos, p.title)}
       <div class="info">${paid}${hiddenNote}
-        <p class="crumb"><a href="/">Channels</a> / <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a></p>
+        <p class="crumb"><a href="/">Collections</a> / <a href="/c/${esc(p.channelSlug)}">${esc(p.channelTitle)}</a></p>
         <h1 class="display">${esc(p.title)}</h1>
         <dl class="specs">${specs}</dl>
         ${p.description ? `<p class="desc">${esc(p.description)}</p>` : ""}
@@ -957,7 +996,7 @@ app.get("/p/:id/sheet", async (req, res) => {
     ...(home ? [["Area", p.area ?? ""], ["Home", homeLine(p)], ["Listed by", [p.listedBy, p.listedBroker].filter(Boolean).join(", ")]] : []),
     ["Shipping", home || p.status === "sold" || p.priceCents == null ? "" : p.shippingCents ? money(p.shippingCents) : "Free"],
     ["Curator", p.curatorName],
-    ["Channel", p.channelTitle],
+    ["Collection", p.channelTitle],
   ].filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("");
   const date = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "America/Chicago" });
   const qr = await QRCode.toString(link, { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#2b2a1e", light: "#0000" } });
@@ -1048,14 +1087,14 @@ app.get("/unsubscribe", async (req, res) => {
   const token = String(req.query.token ?? "");
   const [row] = await db.select({ title: channels.title }).from(followers)
     .innerJoin(channels, eq(channels.id, followers.channelId)).where(eq(followers.token, token));
-  if (!row) return void res.send(page("Unsubscribed", `<div class="msg">You're not subscribed to this channel.</div>`));
+  if (!row) return void res.send(page("Unsubscribed", `<div class="msg">You're not subscribed to this collection.</div>`));
   res.send(page("Unsubscribe", `<div class="msg"><h1>Unsubscribe from ${esc(row.title)}?</h1>
     <form method="post" action="/unsubscribe?token=${esc(token)}"><button>Yes, unsubscribe</button></form></div>`));
 });
 app.post("/unsubscribe", async (req, res) => {
   const token = String(req.query.token ?? req.body?.token ?? "");
   if (token) await db.delete(followers).where(eq(followers.token, token));
-  res.send(page("Unsubscribed", `<div class="msg">You've been unsubscribed. No more emails from that channel.</div>`));
+  res.send(page("Unsubscribed", `<div class="msg">You've been unsubscribed. No more emails from that collection.</div>`));
 });
 
 // Admin: send the digest now (useful for testing and after a long pause).
@@ -1136,12 +1175,15 @@ app.get("/signin/open", async (req, res) => {
   // First sign-in from an invite gets the welcome; everyone after that, the short page.
   if (req.query.welcome === "1") {
     // Find who the invite is for, to greet them and show the note written for them. The token is not used up here.
-    let who: { name: string; note: string | null } | undefined;
+    let who: { name: string; note: string | null; partner: boolean } | undefined;
     try {
       const [v] = await db.select({ value: verification.value }).from(verification).where(eq(verification.identifier, `magic-link:${token}`));
       const email = v ? (JSON.parse(v.value) as { email?: string }).email : undefined;
-      if (email) [who] = await db.select({ name: user.name, note: user.inviteNote }).from(user).where(eq(user.email, email.toLowerCase()));
+      if (email) [who] = await db.select({ name: user.name, note: user.inviteNote, partner: user.partner }).from(user).where(eq(user.email, email.toLowerCase()));
     } catch { /* fall back to the general welcome */ }
+    if (who?.partner) return void res.set("X-Robots-Tag", "noindex").send(page("Welcome — Curators Row", `
+      <header><div><h1>Welcome, ${esc(who.name)}</h1><p>This is where you keep your Curators Row profile up to date.</p></div></header>
+      <div class="msg">${form("Open your profile")}</div>`));
     return void res.set("X-Robots-Tag", "noindex").send(page("Welcome — Curators Row", welcomePage(form("Accept and step in"), who && { first: who.name.split(" ")[0], note: who.note, from: HOST }, await welcomeCopy())));
   }
   res.set("X-Robots-Tag", "noindex").send(page("Sign in — Curators Row", `
@@ -1196,17 +1238,17 @@ app.get("/admin", async (req, res) => {
     id: user.id, name: user.name, email: user.email, createdAt: user.createdAt, note: user.inviteNote,
     lastSeen: sql<Date | null>`max(${session.createdAt})`,
     channels: sql<number>`(select count(*)::int from ${channels} where ${channels.curatorId} = ${user.id})`,
-  }).from(user).leftJoin(session, eq(session.userId, user.id)).where(sql`${user.email} not like ${"%@" + SAMPLE_DOMAIN}`).groupBy(user.id).orderBy(desc(user.createdAt));
+  }).from(user).leftJoin(session, eq(session.userId, user.id)).where(sql`${user.email} not like ${"%@" + SAMPLE_DOMAIN} and not ${user.partner}`).groupBy(user.id).orderBy(desc(user.createdAt));
 
   const real = sql`${user.email} not like ${"%@" + SAMPLE_DOMAIN}`;
   const [tot] = await db.select({
-    curators: sql<number>`(select count(*)::int from ${user} where ${real})`,
+    curators: sql<number>`(select count(*)::int from ${user} where ${real} and not ${user.partner})`,
     channels: sql<number>`(select count(*)::int from ${channels} c join ${user} u on u.id = c.curator_id where u.email not like ${"%@" + SAMPLE_DOMAIN})`,
     pieces: sql<number>`(select count(*)::int from ${pieces} p join ${channels} c on c.id = p.channel_id join ${user} u on u.id = c.curator_id where u.email not like ${"%@" + SAMPLE_DOMAIN})`,
     followers: sql<number>`(select count(*)::int from ${followers} f join ${channels} c on c.id = f.channel_id join ${user} u on u.id = c.curator_id where f.confirmed_at is not null and u.email not like ${"%@" + SAMPLE_DOMAIN})`,
   }).from(sql`(select 1) as one`);
   const pl = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
-  const curSub = `${pl(tot.curators, "curator")} · ${pl(tot.channels, "channel")} · ${pl(tot.pieces, "piece")} · ${pl(tot.followers, "follower")}`;
+  const curSub = `${pl(tot.curators, "curator")} · ${pl(tot.channels, "collection")} · ${pl(tot.pieces, "piece")} · ${pl(tot.followers, "follower")}`;
 
   const chRows = await db.select({
     id: channels.id, slug: channels.slug, title: channels.title, curatorId: channels.curatorId,
@@ -1233,7 +1275,7 @@ app.get("/admin", async (req, res) => {
     const tiles = mine.map((c) => `<a class="mini" href="/c/${esc(c.slug)}">${c.cover ? `<img src="${esc(thumbOf(c.cover))}" alt="" loading="lazy">` : `<i></i>`}<b>${esc(c.title)}</b><span>${c.n} piece${c.n === 1 ? "" : "s"}</span></a>`).join("");
     return `<div class="cur"><div class="cur-head"><div><h2>${esc(r.name)}</h2><small>${r.id === u.id ? "You · " : ""}${esc(r.email)} · ${r.lastSeen ? `last in ${fmt(r.lastSeen)}` : "invite not opened yet"}</small></div>
       ${r.id === u.id ? "" : `<button class="resend ghost" data-name="${esc(r.name)}" data-email="${esc(r.email)}">${r.lastSeen ? "Resend link" : "Resend invite"}</button>`}</div>
-      ${tiles ? `<div class="minis">${tiles}</div>` : `<small>No channels yet.</small>`}</div>`;
+      ${tiles ? `<div class="minis">${tiles}</div>` : `<small>No collections yet.</small>`}</div>`;
   }).join("");
 
   const callJs = `
@@ -1294,11 +1336,11 @@ app.get("/admin", async (req, res) => {
     ${curatorsHtml}
     <div class="msg" id="homes" style="border-top:1px solid var(--line)"><h2>Homes</h2><p class="sub">${hOn ? "Homes are public, inquire only." : "Homes are hidden from everyone but you."}</p>
       <button id="homesBtn" class="ghost" data-on="${hOn}">${hOn ? "Turn homes off" : "Turn homes on"}</button></div>
-    ${smp.curators ? `<div class="msg" id="samples" style="border-top:1px solid var(--line)"><h2>Samples</h2><p class="sub">${pl(smp.channels, "sample channel")} with ${pl(smp.pieces, "piece")}, from ${pl(smp.curators, "sample curator")}. Your own channels and pieces aren't touched.</p>
+    ${smp.curators ? `<div class="msg" id="samples" style="border-top:1px solid var(--line)"><h2>Samples</h2><p class="sub">${pl(smp.channels, "sample collection")} with ${pl(smp.pieces, "piece")}, from ${pl(smp.curators, "sample curator")}. Your own collections and pieces aren't touched.</p>
       <button id="smpBtn" class="ghost">Remove samples</button><p id="smpOut" role="status"></p></div>
     <script>
     document.getElementById('smpBtn').addEventListener('click', async (e) => {
-      if (!confirm('Remove all samples? Their channels and pieces go, with any inquiries, followers and orders on them. This cannot be undone.')) return;
+      if (!confirm('Remove all samples? Their collections and pieces go, with any inquiries, followers and orders on them. This cannot be undone.')) return;
       const b = e.target, o = document.getElementById('smpOut'); b.disabled = true; b.textContent = 'Removing…'; o.textContent = '';
       const done = await call('DELETE', '/api/admin/sample').then((r) => r.ok, () => false);
       if (done) { b.remove(); document.querySelector('#samples .sub').textContent = 'Samples removed.'; }
@@ -1417,10 +1459,10 @@ app.get("/", async (req, res) => {
     const ps = await db.select().from(pieces).where(eq(pieces.channelId, c.id)).orderBy(desc(pieces.createdAt));
     if (!ps.length) continue;
     const cover = ps.find((p) => p.status === "available") ?? ps[0];
-    cards.push(tile(`/c/${c.slug}`, thumbOf(cover.imageUrl), c.title, `by ${c.curator} · ${ps.length} ${c.kind === "homes" ? "home" : "piece"}${ps.length === 1 ? "" : "s"}`, "", ""));
+    cards.push(collectionTile(c, cover.imageUrl, ps.length, `by ${c.curator} · `));
   }
-  res.send(page("Curators Row", `<header class="intro bare"><h1 class="sr">Collected channels</h1><p>Considered homes, furnishings and lighting.</p></header>
-    ${cards.length ? wall(cards.join("")) : `<div class="intro bare" style="padding-top:28px"><p style="color:var(--muted)">New pieces are on their way.</p></div>`}`));
+  res.send(page("Curators Row", `<header class="intro bare"><h1 class="sr">Collections</h1><p>Considered homes, furnishings and lighting.</p></header>
+    ${cards.length ? stackWall(cards.join(""), cards.length) : `<div class="intro bare" style="padding-top:28px"><p style="color:var(--muted)">New collections are on the way.</p></div>`}`));
 });
 
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {

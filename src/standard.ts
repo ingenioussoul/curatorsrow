@@ -32,7 +32,7 @@ export const WELCOME_DEFAULT = {
   intro: "Curators Row is a small, invite-only place for pieces and homes that are worth keeping. There is no public sign-up. Every person here was asked in by name.",
   why: "You were invited because of your eye. The things you choose, and the way you live with them, already meet the standard we hold here. We would rather have a few people with real taste than a crowded room.",
   standard: "A feeling only matters if it survives contact with something real. Every piece and every home is held up to five questions first.",
-  how: "You open your own channel and add the pieces you would stand behind. You don't have to sell anything. Many people simply show their collection, and that is just as welcome here.\n\nIf you do choose to sell a piece, buyers ask about it, we invite them to purchase, and you keep the larger share of each sale, paid straight to you. No listings by default, no noise.",
+  how: "You open your own collection and add the pieces you would stand behind. You don't have to sell anything. Many people simply show their collection, and that is just as welcome here.\n\nIf you do choose to sell a piece, buyers ask about it, we invite them to purchase, and you keep the larger share of each sale, paid straight to you. No listings by default, no noise.",
 };
 export type WelcomeCopy = typeof WELCOME_DEFAULT;
 const paras = (t: string) => t.split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean).map((x) => `<p>${escHtml(x).replace(/\n/g, "<br>")}</p>`).join("");

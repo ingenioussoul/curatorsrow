@@ -1,6 +1,6 @@
 # Curators Row
 
-Invite-only home furnishings. Curators keep **channels** (Are.na-style collections of pieces). Buyers browse publicly and **follow by email**; nobody has a password.
+Invite-only home furnishings. Curators keep **collections** of pieces (called `channels` in the code, database and API). Buyers browse publicly and **follow by email**; nobody has a password.
 
 - Stack: Express 5, Better Auth (magic link, sign-up disabled), Drizzle + Neon Postgres, Resend, Railway bucket for photos (S3-compatible, served through the app), Stripe Connect (see Payments).
 - Deploy: push to GitHub, Railway auto-deploys. No `railway up`.
@@ -12,15 +12,18 @@ Invite-only home furnishings. Curators keep **channels** (Are.na-style collectio
 ## Flow
 - `POST /api/invites` (admin only, `ADMIN_EMAILS`) creates a curator and emails a magic link. Sessions last ~180 days.
 - `POST /api/channels`, `POST /api/channels/:id/pieces` (curator session).
-- `GET /c/:slug` public channel page. `POST /follow` then `/follow/confirm?token=` for email follow.
+- `GET /` lists the collections, and `GET /curator/:handle` one curator's. On phones (700px and under) each is a stack of cards, with the edges of up to two more pieces behind the cover, in a row you swipe; wider screens keep the wall.
+- `GET /c/:slug` public channel page. On phones (700px and under) the pieces are a stacked deck of rounded 5:7 cards: swipe left and the top card goes to the bottom, swipe right and the last one comes back; wider screens keep the wall. `POST /follow` then `/follow/confirm?token=` for email follow.
 - On boot the app applies migrations and creates a user row for each `ADMIN_EMAILS` address, so there are no manual database steps. After changing `src/db/schema.ts`, run `npm run db:generate` and commit the new file in `drizzle/`.
 - Without `RESEND_API_KEY`, emails print to the server log.
 
 ## Photos
-Curators pick up to 6 photos per piece (the first is the cover); the app orients each one, strips location/camera data, stores a 1600px and a 600px JPEG in the Railway bucket, and serves them from `/img/…` on your own domain. Connect the bucket to the service with Railway variable references. Accepted names: endpoint `S3_ENDPOINT` / `AWS_ENDPOINT_URL_S3` / `AWS_ENDPOINT_URL`; bucket `S3_BUCKET` / `AWS_S3_BUCKET_NAME` / `BUCKET`; keys `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY`. `/healthz` shows which were found. The background is removed only when the curator ticks "Remove the background" on a photo. Without the bucket variables the add-piece form falls back to pasting a link.
+Curators pick a photo; the app orients it, strips location/camera data, stores a 1600px and a 600px JPEG in the Railway bucket, and serves them from `/img/…` on your own domain. Connect the bucket to the service with Railway variable references. Accepted names: endpoint `S3_ENDPOINT` / `AWS_ENDPOINT_URL_S3` / `AWS_ENDPOINT_URL`; bucket `S3_BUCKET` / `AWS_S3_BUCKET_NAME` / `BUCKET`; keys `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY`. `/healthz` shows which were found. Without them the add-piece form falls back to pasting a link.
 
 ## People
-`/people` (signed-in curators only, in the menu) lists who we work with and recommend, grouped by what they do, with a search box. Admins add, edit and remove people on the page itself. Anyone without a website, email or phone shows "Ask us for an introduction", which emails hello@. The shipping tip in Add a piece links to the Shipping group.
+`/people` (signed-in curators only, in the menu) lists who we work with and recommend, in one list ordered by what they do, with a search box that finds a name or a service. Admins add, edit and remove people on the page itself, each with an optional photo or logo shown as a square on the left; without one, a block of the mat colour holds its place. The shipping tip in Add a piece links to the Shipping group.
+
+An admin can invite a partner from the edit form (by email, or by text from their own phone). Partners sign in like curators do but get only `/partner`, where they edit their own name, photo, note and contact details; changes show right away. What they do, and who is listed, stays with the admin. Partner accounts have `user.partner = true` and are refused everywhere a curator is expected; removing access or the person deletes the account. A curator can also be linked to an entry and keeps the Studio.
 
 ## Sample data
 `/admin` shows a Remove samples button while there are samples. An admin can add them with `POST /api/admin/sample`: 2 sample curators, 3 channels, 24 pieces using public-domain images from The Met's Open Access collection. Sample curators use `@sample.invalid` addresses (undeliverable), are hidden from the invite list, and are never emailed. Removing them deletes only sample content. The home page (`/`) lists all channels.
