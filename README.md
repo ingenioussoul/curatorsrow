@@ -5,6 +5,9 @@ Invite-only home furnishings. Curators keep **collections** of pieces (called `c
 - Stack: Express 5, Better Auth (magic link, sign-up disabled), Drizzle + Neon Postgres, Resend, Railway bucket for photos (S3-compatible, served through the app), Stripe Connect (see Payments).
 - Deploy: push to GitHub, Railway auto-deploys. No `railway up`.
 
+## Paused
+Since December 2026 visitors see a single "paused" page and the daily follower email is held. Signed-in curators and admins still see everything, and private buy links, orders, refunds and unsubscribe keep working. Nothing is deleted. To reopen, set `PAUSED=off` in Railway.
+
 ## Run
     cp .env.example .env   # fill in DATABASE_URL etc.
     npm run dev

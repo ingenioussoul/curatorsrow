@@ -13,7 +13,7 @@ import { setupDatabase } from "./setup.js";
 import { runDigest, startDigestScheduler } from "./digest.js";
 import { SAMPLE_DOMAIN, addSample, fillSamplePhotos, removeSample, sampleStatus } from "./sample.js";
 import { IMG_FILE, IMG_PATH, deletePhoto, getPhoto, reframePhoto, refitCutout, cutoutStored, savePhoto, storageCheck, storageConfig, storageReady, thumbOf } from "./storage.js";
-import { CLIENT_JS, ICON, esc, heartBtn, markFollowing, money, page, tile, cardWall, moreWall, stackWall } from "./views.js";
+import { CLIENT_JS, ICON, esc, heartBtn, markFollowing, money, page, tile, cardWall, moreWall, pausedPage, stackWall } from "./views.js";
 import { button, emailShell, p as para } from "./emailTemplate.js";
 import { peopleRouter } from "./people.js";
 import { finePrintPage } from "./policies.js";
@@ -21,7 +21,7 @@ import { standardPage, welcomePage, WELCOME_DEFAULT, type WelcomeCopy } from "./
 import { payoutStatus, paymentsRouter, stripeWebhook } from "./payments.js";
 import { FEE_PERCENT, stripeReady, stripeTestMode, webhookReady } from "./stripe.js";
 
-import { BASE_URL } from "./config.js";
+import { BASE_URL, PAUSED } from "./config.js";
 const ADMINS = (process.env.ADMIN_EMAILS ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
 
 const app = express();
@@ -39,6 +39,15 @@ const getCurator = async (req: Request) => { const u = await getUser(req); retur
 app.get(["/me", "/orders", "/people", "/admin", "/connect/start"], async (req, res, next) => {
   if ((await getUser(req))?.partner) return void res.redirect("/partner");
   next();
+});
+
+// While paused, only signed-in people see the public pages. Sign-in, buy links, orders, refunds,
+// Stripe, the fine print and unsubscribe are not listed here, so they keep working for everyone.
+app.all(["/", "/c/*splat", "/curator/*splat", "/p/*splat", "/saved", "/standard", "/welcome", "/follow", "/follow/confirm", "/api/pieces/:id/inquiry", "/api/pieces/brief"], async (req, res, next) => {
+  const justPaid = req.path.startsWith("/p/") && req.query.paid === "1"; // Stripe sends buyers back here for their thank-you
+  if (!PAUSED || justPaid || (await getUser(req))) return next();
+  if (req.path.startsWith("/api/")) return void res.status(403).json({ error: "Curators Row is paused." });
+  res.set({ "Cache-Control": "no-store", "X-Robots-Tag": "noindex" }).send(pausedPage());
 });
 
 app.use(peopleRouter((req) => getUser(req), (email) => ADMINS.includes(email.toLowerCase())));
