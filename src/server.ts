@@ -202,7 +202,7 @@ async function curatorPath(userId: string): Promise<string> {
   return "/";
 }
 
-// One collection on the home and curator pages: a stack of cards on phones, a wall tile on wider screens.
+// One collection on the home and curator pages: a stack of cards with its cover on top.
 const collectionTile = (c: { slug: string; title: string; kind: string }, cover: string, n: number, by = "") =>
   tile(`/c/${c.slug}`, thumbOf(cover), c.title, `${by}${n} ${c.kind === "homes" ? "home" : "piece"}${n === 1 ? "" : "s"}`,
     n > 2 ? "p3" : n === 2 ? "p2" : "", "", "", thumbOf(cover) !== cover ? cover : "");
