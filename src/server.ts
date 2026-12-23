@@ -1286,12 +1286,6 @@ app.get("/admin", async (req, res) => {
   const pl = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
   const curSub = `${pl(tot.curators, "curator")} · ${pl(tot.channels, "collection")} · ${pl(tot.pieces, "piece")} · ${pl(tot.followers, "follower")}`;
 
-  const chRows = await db.select({
-    id: channels.id, slug: channels.slug, title: channels.title, curatorId: channels.curatorId,
-    n: sql<number>`(select count(*)::int from pieces pp where pp.channel_id = channels.id)`,
-    cover: sql<string | null>`(select pp.image_url from pieces pp where pp.channel_id = channels.id order by pp.created_at desc limit 1)`,
-  }).from(channels).orderBy(desc(channels.createdAt));
-
   // Dates in the shop's time zone, in words: today, yesterday, 3 days ago, Dec 2.
   const tz = process.env.DIGEST_TZ ?? "America/Chicago";
   const dayOf = (d: Date) => Date.parse(new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d));
@@ -1304,15 +1298,9 @@ app.get("/admin", async (req, res) => {
     const sameYear = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric" });
     return new Intl.DateTimeFormat("en-US", { timeZone: tz, month: "short", day: "numeric", ...(sameYear.format(d) === sameYear.format(new Date()) ? {} : { year: "numeric" }) }).format(new Date(d));
   };
-  // Your own row is pinned first in the Curators section; everyone else follows, newest first.
-  const ordered = [...rows.filter((r) => r.id === u.id), ...rows.filter((r) => r.id !== u.id)];
-  const list = ordered.map((r) => {
-    const mine = chRows.filter((c) => c.curatorId === r.id);
-    const tiles = mine.map((c) => `<a class="mini" href="/c/${esc(c.slug)}">${c.cover ? `<img src="${esc(thumbOf(c.cover))}" alt="" loading="lazy">` : `<i></i>`}<b>${esc(c.title)}</b><span>${c.n} piece${c.n === 1 ? "" : "s"}</span></a>`).join("");
-    return `<div class="cur"><div class="cur-head"><div><h2>${esc(r.name)}</h2><small>${r.id === u.id ? "You · " : ""}${esc(r.email)} · ${r.lastSeen ? `last in ${fmt(r.lastSeen)}` : "invite not opened yet"}</small></div>
-      ${r.id === u.id ? "" : `<button class="resend ghost" data-name="${esc(r.name)}" data-email="${esc(r.email)}">${r.lastSeen ? "Resend link" : "Resend invite"}</button>`}</div>
-      ${tiles ? `<div class="minis">${tiles}</div>` : `<small>No collections yet.</small>`}</div>`;
-  }).join("");
+  // Everyone but you: your own collections are in the Studio, so this list is only the people you've invited, newest first.
+  const list = rows.filter((r) => r.id !== u.id).map((r) => `<div class="cur"><div class="cur-head"><div><h2>${esc(r.name)}</h2><small>${esc(r.email)} · ${r.lastSeen ? `last in ${fmt(r.lastSeen)}` : "invite not opened yet"} · ${r.channels ? pl(r.channels, "collection") : "no collections yet"}</small></div>
+      <button class="resend ghost" data-name="${esc(r.name)}" data-email="${esc(r.email)}">${r.lastSeen ? "Resend link" : "Resend invite"}</button></div></div>`).join("");
 
   const callJs = `
     async function call(method, url, body) {
@@ -1331,7 +1319,7 @@ app.get("/admin", async (req, res) => {
       <form id="welForm" class="stack">${(Object.keys(WELCOME_DEFAULT) as (keyof WelcomeCopy)[]).map((k) => `<label><small>${({ title: "Title", intro: "Opening", why: "Why you (when there's no personal note)", standard: "The standard (above the five questions)", how: "How it works" } as const)[k]}</small>${k === "title" ? `<input name="title" value="${esc(wc.title)}">` : `<textarea name="${k}" rows="${k === "how" ? 7 : 4}">${esc(wc[k])}</textarea>`}</label>`).join("")}
       <small>Leave a blank line between paragraphs. Empty a box to go back to the original words.</small>
       <div class="pair"><button>Save</button><a class="photo-pick" href="/welcome" target="_blank" rel="noopener">Preview ${ICON.out}</a></div><small id="welOut"></small></form></div>
-    <div class="curs" id="curs">${list || `<div class="cur"><small>No curators yet.</small></div>`}</div>
+    ${list ? `<div class="curs" id="curs">${list}</div>` : ""}
     <script>
     const out = document.getElementById('out');
     async function invite(name, email, note) {
