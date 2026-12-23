@@ -35,6 +35,7 @@ details.tools{border-top:1px solid var(--line);padding:18px 0 30px}details.tools
 .chan{border-top:1px solid var(--line);padding:6px 0 12px}
 .chead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:20px 0;flex-wrap:wrap}.chead form{width:100%}.chead h1{font-size:20px}
 .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:flex-end}.acts a{margin-right:6px;font-size:14px}
+button.fold,button.fold:hover{display:block;width:100%;min-height:44px;padding:0;background:none;border:0;font:inherit;color:inherit;text-align:left;letter-spacing:inherit}.fold-n{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:14px;color:var(--muted)}.fold-n svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5}.fold[aria-expanded=true] svg{transform:rotate(180deg)}
 .add-slot{padding:4px 0 20px}.add-slot:empty{display:none}button.add-first,button.add-first:hover{background:none;border:0;padding:0;min-height:44px;font-size:14px;color:var(--olive-d);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px}summary{cursor:pointer;padding:6px 0;color:var(--olive-d)}
 .prow{display:flex;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--line);flex-wrap:wrap}
 .prose{max-width:68ch;padding:8px 0 56px}.prose h2{font-size:20px;font-weight:400;margin:34px 0 8px}.prose p,.prose li{color:var(--ink);max-width:none;margin:0 0 12px;line-height:1.65}.prose ul{margin:0 0 12px;padding-left:22px}.prose li{margin-bottom:8px}.prose b{font-weight:bold}.fp{scroll-margin-top:20px;border-top:1px solid var(--line);margin-top:40px;padding-top:6px}.fp:first-child{border-top:0;margin-top:0}.fp>h2{margin-top:28px}.fp-intro{color:var(--muted)!important;font-style:italic}.prose h3{font-size:16px;font-weight:400;margin:26px 0 8px}.fp-nav{display:flex;gap:20px;padding:4px 0 8px;font-size:14px}.fp-nav a{margin:0}
@@ -140,6 +141,7 @@ export const ICON = {
   user: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 21c.8-4 3.8-6.5 7.5-6.5s6.7 2.5 7.5 6.5"/></svg>`,
   // Drawn, not the "↗" character: iPhones show that one as a blue emoji.
   out: `<svg class="out" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M8.5 6H18v9.5"/></svg>`,
+  down: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9.5 6 6 6-6"/></svg>`,
   pencil: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 0l1 1a2.1 2.1 0 0 1 0 3L8 20l-5 1 1-5L16.5 3.5Z"/><path d="m14 6 4 4"/></svg>`,
   trash: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M9 6.5V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2.5"/><path d="m6 6.5 1 13.1A1.5 1.5 0 0 0 8.5 21h7a1.5 1.5 0 0 0 1.5-1.4l1-13.1"/><path d="M10 11v5.5M14 11v5.5"/></svg>`,
   bell: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>`,
