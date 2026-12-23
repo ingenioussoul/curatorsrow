@@ -1,7 +1,7 @@
 import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
 import { db } from "./db/index.js";
 import { channels, followers, pieces, user } from "./db/schema.js";
-import { BASE_URL } from "./config.js";
+import { BASE_URL, PAUSED } from "./config.js";
 import { sendMail } from "./mail.js";
 import { esc, money } from "./views.js";
 import { button, emailShell } from "./emailTemplate.js";
@@ -64,6 +64,7 @@ export async function runDigest() {
 
 // Once a day at DIGEST_HOUR (local to DIGEST_TZ). Safe to re-run: see above.
 export function startDigestScheduler() {
+  if (PAUSED) return void console.log("Paused: daily digest is held");
   const tz = process.env.DIGEST_TZ ?? "America/Chicago";
   const hour = Number(process.env.DIGEST_HOUR ?? 17);
   let lastDay = "";
