@@ -762,18 +762,28 @@ app.get("/me", async (req, res) => {
       b.innerHTML = svg; return b;
     }
 
-    function chanHead(ch) {
+    // Pieces fold under their collection, closed to begin with. What you've opened stays open when the list redraws.
+    const unfolded = new Set();
+    function chanHead(ch, rows) {
       const box = h('div', { class: 'chead' });
       // The add form opens under the header, from the collection's options. An empty collection shows a link to it there.
       const slot = h('div', { class: 'add-slot' });
       const first = ch.pieces.length ? null : h('button', { type: 'button', class: 'add-first', onclick: () => add() }, ch.kind === 'homes' ? 'Add the first home' : 'Add the first piece');
       const closeAdd = () => slot.replaceChildren(...(first ? [first] : []));
       closeAdd();
-      const add = () => { if (!slot.querySelector('form')) slot.replaceChildren(addPieceForm(ch, render, closeAdd)); slot.querySelector('input').focus(); };
+      const add = () => { if (!slot.querySelector('form')) slot.replaceChildren(addPieceForm(ch, () => { unfolded.add(ch.id); return render(); }, closeAdd)); slot.querySelector('input').focus(); };
       const view = h('a', { href: '/c/' + ch.slug, target: '_blank' }); view.innerHTML = 'View ${ICON.out}';
       const show = () => {
+        const n = ch.pieces.length;
+        const name = [h('span', {}, ch.title), ' ', h('span', { class: 'soft' }, 'by ' + ME.name), ch.description ? h('span', { class: 'soft' }, ' / ' + ch.description) : null];
+        const count = h('span', { class: 'fold-n' }, n + (ch.kind === 'homes' ? ' home' : ' piece') + (n === 1 ? '' : 's'));
+        count.insertAdjacentHTML('beforeend', '${ICON.down}');
+        const fold = h('button', { type: 'button', class: 'fold', 'aria-expanded': String(!rows.hidden), 'aria-controls': rows.id, onclick: () => {
+          rows.hidden = !rows.hidden; fold.setAttribute('aria-expanded', String(!rows.hidden));
+          if (rows.hidden) unfolded.delete(ch.id); else unfolded.add(ch.id);
+        } }, ...name, count);
         box.replaceChildren(
-          h('div', {}, h('h1', { class: 'line' }, h('span', {}, ch.title), ' ', h('span', { class: 'soft' }, 'by ' + ME.name), ch.description ? h('span', { class: 'soft' }, ' / ' + ch.description) : null),
+          h('div', {}, h('h1', { class: 'line' }, ...(n ? [fold] : name)),
             ch.kind === 'homes' ? h('small', {}, ME.homesOn ? 'Homes · public, inquire only' : 'Homes · hidden until you turn on homes in Admin') : null),
           ...options(ch.title, ch.id, [[ch.kind === 'homes' ? 'Add a home' : 'Add a piece', add], view, ['Edit', edit], ['Delete', remove]]));
       };
@@ -893,9 +903,9 @@ app.get("/me", async (req, res) => {
       const root = document.getElementById('channels'); root.replaceChildren();
       if (!me.channels.length) root.append(h('div', { class: 'msg' }, h('small', {}, 'No collections yet. Create your first one above.')));
       for (const ch of me.channels) {
-        root.append(h('section', { class: 'chan' },
-          ...chanHead(ch),
-          ...ch.pieces.map((p) => pieceRow(p, render, ch.kind === 'homes'))));
+        const rows = h('div', { id: 'pieces-' + ch.id }, ...ch.pieces.map((p) => pieceRow(p, render, ch.kind === 'homes')));
+        rows.hidden = !unfolded.has(ch.id);
+        root.append(h('section', { class: 'chan' }, ...chanHead(ch, rows), rows));
       }
     }
 
