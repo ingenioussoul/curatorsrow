@@ -116,6 +116,12 @@ svg.out{width:.85em;height:.85em;fill:none;stroke:currentColor;stroke-width:2;ve
 @media(prefers-reduced-motion:reduce){.cards.deck .tile{transition:none}}
 @media(max-width:700px){.wall.stacks{--cw:min(76vw,325px);margin-bottom:34px}.stacks .wall-in{gap:26px;padding-bottom:22px}.stacks .tile>span{padding-right:18px}.stacks .tile b{padding-right:18px}}
 @media(max-width:600px){.wall.cards{--gut:18px}}
+/* "More from" under a piece: smaller cards in a row you swipe on phones. In three columns, a fourth card would sit alone. */
+@media(max-width:700px){.wall.more{--cw:min(58vw,250px);margin-bottom:40px}}
+@media(min-width:701px) and (max-width:1100px){.more .tile:nth-child(4){display:none}}
+/* Saved pieces: two across on phones, so they are easy to compare. */
+@media(max-width:700px){.wall.saved{margin:0 0 48px}.saved .wall-in{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding:0;overflow:visible}.saved .tile{width:auto;height:auto;aspect-ratio:5/7;border-radius:12px;padding-bottom:14px}.saved .tile-img{margin-bottom:8px}.saved .tile b,.saved .tile>span{padding-left:12px;padding-right:44px}.saved .tile .heart{right:0;bottom:4px}}
+.saved .tile.none{grid-column:1/-1;aspect-ratio:auto;min-height:0;padding:0;border:0;border-radius:0;background:none}.saved .tile.none span{padding:0;font-size:16px}
 /* A card on its own fills the text width, as long as its name still fits on the first screen; never smaller than in a row. */
 @media(max-width:700px){.wall.cards.one{--cw:max(min(76vw,325px),min(100vw - 2*var(--gut),420px,(100svh - 150px)/1.4))}}
 .prow .ib.soft,.chead .ib.soft{width:34px;height:34px}.ib.soft[aria-expanded=true]{background:rgba(91,101,53,.22)}
@@ -186,6 +192,9 @@ export const wall = (tiles: string, empty = "Nothing here yet.") =>
 // in columns on wider screens, in a row you swipe on phones.
 export const stackWall = (tiles: string, count: number) =>
   `<div class="wall cards stacks${count === 1 ? " one" : ""}"><div class="wall-in">${tiles}</div></div>`;
+
+// "More from" under a piece: a few cards side by side.
+export const moreWall = (tiles: string) => `<div class="wall cards more"><div class="wall-in">${tiles}</div></div>`;
 
 // A collection's pieces. On phones they are a deck of cards: swipe left and the
 // top card goes to the bottom, swipe right and the last one comes back. Without
