@@ -13,7 +13,7 @@ import { setupDatabase } from "./setup.js";
 import { runDigest, startDigestScheduler } from "./digest.js";
 import { SAMPLE_DOMAIN, addSample, fillSamplePhotos, removeSample, sampleStatus } from "./sample.js";
 import { IMG_FILE, IMG_PATH, deletePhoto, getPhoto, reframePhoto, refitCutout, cutoutStored, savePhoto, storageCheck, storageConfig, storageReady, thumbOf } from "./storage.js";
-import { CLIENT_JS, ICON, esc, heartBtn, markFollowing, money, page, tile, cardWall, stackWall, wall } from "./views.js";
+import { CLIENT_JS, ICON, esc, heartBtn, markFollowing, money, page, tile, cardWall, moreWall, stackWall } from "./views.js";
 import { button, emailShell, p as para } from "./emailTemplate.js";
 import { peopleRouter } from "./people.js";
 import { finePrintPage } from "./policies.js";
@@ -207,7 +207,7 @@ async function curatorPath(userId: string): Promise<string> {
   return "/";
 }
 
-// One collection on the home and curator pages: a stack of cards on phones, a wall tile on wider screens.
+// One collection on the home and curator pages: a stack of cards with its cover on top.
 const collectionTile = (c: { slug: string; title: string; kind: string }, cover: string, n: number, by = "") =>
   tile(`/c/${c.slug}`, thumbOf(cover), c.title, `${by}${n} ${c.kind === "homes" ? "home" : "piece"}${n === 1 ? "" : "s"}`,
     n > 2 ? "p3" : n === 2 ? "p2" : "", "", "", thumbOf(cover) !== cover ? cover : "");
@@ -714,7 +714,8 @@ app.get("/me", async (req, res) => {
           let imageUrl = d.get('imageUrl'), imageSource, photos;
           if (ME.storageReady) {
             if (!items.length) throw new Error('Choose a photo');
-            closeFrame(); out.textContent = 'Finishing the photos…';
+            if (framing) throw new Error('Save or cancel the framing first.');
+            out.textContent = 'Finishing the photos…';
             await settle();
             if (items.some((it) => it.error)) throw new Error('A photo isn’t ready. Try again, or remove it.');
             [imageUrl, ...photos] = items.map(urlOf);
@@ -944,7 +945,7 @@ app.get("/p/:id", async (req, res) => {
   const isHome = p.kind === "homes";
   const others = soldLast(await db.select().from(pieces).where(eq(pieces.channelId, p.channelId)).orderBy(desc(pieces.createdAt)));
   const more = others.filter((o) => o.id !== p.id).slice(0, 4).map((o) =>
-    tile(`/p/${o.id}`, thumbOf(o.imageUrl), o.title, o.status === "sold" ? "Sold" : !isHome && o.priceCents == null ? "Not for sale" : money(o.priceCents), o.status, o.title, o.id)).join("");
+    tile(`/p/${o.id}`, thumbOf(o.imageUrl), o.title, o.status === "sold" ? "Sold" : !isHome && o.priceCents == null ? "Not for sale" : money(o.priceCents), o.status, o.title, o.id, thumbOf(o.imageUrl) !== o.imageUrl ? o.imageUrl : "")).join("");
   const held = !!p.reservedUntil && new Date(p.reservedUntil) > new Date();
   const sold = p.status === "sold";
   const listed = p.listedBy || p.listedBroker
@@ -1002,7 +1003,7 @@ app.get("/p/:id", async (req, res) => {
         ${ask}
       </div>
     </div>
-    ${more ? `<h2 class="wall-head">More from ${esc(p.channelTitle)}</h2>${wall(more)}` : `<div style="height:64px"></div>`}
+    ${more ? `<h2 class="wall-head">More from ${esc(p.channelTitle)}</h2>${moreWall(more)}` : `<div style="height:64px"></div>`}
     <script>
     const CURATOR = ${JSON.stringify(p.curatorName).replace(/</g, "\\u003c")}, HOST = ${JSON.stringify(HOST).replace(/</g, "\\u003c")}, PIECE = ${JSON.stringify(p.id)};
     const f = document.getElementById('ask');
@@ -1458,11 +1459,11 @@ app.get("/api/pieces/brief", async (req, res) => {
   if (!ids.length) return void res.json([]);
   const rows = await db.select({ id: pieces.id, title: pieces.title, priceCents: pieces.priceCents, status: pieces.status, imageUrl: pieces.imageUrl })
     .from(pieces).where(inArray(pieces.id, ids));
-  res.json(rows.map((r) => ({ ...r, imageUrl: thumbOf(r.imageUrl) })));
+  res.json(rows.map((r) => ({ ...r, imageUrl: thumbOf(r.imageUrl), bigUrl: r.imageUrl })));
 });
 app.get("/saved", (_req, res) => {
   res.send(page("Saved pieces — Curators Row", `<header class="bare"><div class="ch-intro"><h1 class="line">Saved pieces <span class="soft">on this device</span></h1></div></header>
-    <div class="wall"><div class="wall-in" id="savedWall"></div></div>
+    <div class="wall cards saved"><div class="wall-in" id="savedWall"></div></div>
     <script>
     (async () => {
       const wallEl = document.getElementById('savedWall');
@@ -1477,9 +1478,10 @@ app.get("/saved", (_req, res) => {
       const e = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
       const money = (c) => c == null ? '' : '$' + (c / 100).toLocaleString('en-US');
       wallEl.innerHTML = kept.map((id) => { const r = byId[id];
-        return '<div class="tile saveable ' + e(r.status) + '"><div class="tile-img"><img src="' + e(r.imageUrl) + '" alt="' + e(r.title) + '" loading="lazy"></div><b><a class="tile-a" href="/p/' + e(r.id) + '">' + e(r.title) + '</a></b><span>' + (r.status === 'sold' ? 'Sold' : e(money(r.priceCents))) + '</span>'
+        return '<div class="tile saveable ' + e(r.status) + '"><div class="tile-img"><picture><source media="(min-width:701px) and (min-resolution:1.5dppx)" srcset="' + e(r.bigUrl) + '"><img src="' + e(r.imageUrl) + '" alt="' + e(r.title) + '" loading="lazy"></picture></div><b><a class="tile-a" href="/p/' + e(r.id) + '">' + e(r.title) + '</a></b><span>' + (r.status === 'sold' ? 'Sold' : e(money(r.priceCents))) + '</span>'
           + '<button type="button" class="ib heart" data-save="' + e(r.id) + '" data-drop aria-pressed="true" aria-label="Remove ' + e(r.title) + '">${ICON.heart}</button></div>'; }).join('');
       window.dispatchEvent(new Event('storage'));
+      wallEl.addEventListener('click', () => setTimeout(() => { if (!wallEl.children.length) empty(); })); // the last heart was taken off
     })();
     </script>`));
 });
